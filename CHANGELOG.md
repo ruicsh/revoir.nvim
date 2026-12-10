@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.1.0](https://github.com/ruicsh/revoir.nvim/compare/v3.0.1...v3.1.0) (2026-12-10)
+
+
+### Features
+
+* **preview:** add :Revoir preview to send a chosen subset ([8a8b5a1](https://github.com/ruicsh/revoir.nvim/commit/8a8b5a190e9efb8136e4f41946e4cf6250102559))
+* **preview:** edit comments from preview with e ([d634e00](https://github.com/ruicsh/revoir.nvim/commit/d634e008ae109b860cb9e63c517bdbfd1de6d3cd))
+
 ## [3.0.1](https://github.com/ruicsh/revoir.nvim/compare/v3.0.0...v3.0.1) (2026-12-05)
 
 
