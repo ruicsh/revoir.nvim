@@ -3,6 +3,8 @@ local M = {}
 local store = require("revoir.store")
 local send = require("revoir.send")
 local location = require("revoir.location")
+local popup = require("revoir.popup")
+local marks = require("revoir.marks")
 
 local notify = require("revoir.notify").notify
 
@@ -55,8 +57,9 @@ end
 
 ---Open the send preview: a checklist over the payload it would send.
 ---`<Space>`/`x` toggles the comment on the cursor line, `a` ticks all, `n`
----ticks none, `s`/`<CR>` sends the selection, `q`/`<Esc>` closes without
----sending. Sending closes the preview whether it goes through, is cancelled
+---ticks none, `e` edits the comment on the cursor line, `s`/`<CR>` sends the
+---selection, `q`/`<Esc>` closes without sending. Sending closes the preview
+---whether it goes through, is cancelled
 ---at the drift prompt, or fails; unsent comments stay stored, so the preview
 ---can be opened again. With nothing stored the user gets a message and no
 ---window. `kept`
@@ -119,7 +122,7 @@ function M.open(kept)
     col = math.max(0, math.floor((vim.o.columns - width) / 2)),
     style = "minimal",
     border = "rounded",
-    title = " Preview (space toggle, s send, q close) ",
+    title = " Preview (space toggle, e edit, s send, q close) ",
     title_pos = "center",
   })
   vim.wo[win].wrap = false
@@ -186,6 +189,24 @@ function M.open(kept)
     end
     render()
   end, "Select no comments")
+  -- Edit in the comment popup over this float: the popup returns focus here
+  -- and the redraw picks the new text up from the store. No code preview is
+  -- passed, since the popup would copy this checklist buffer, not the file.
+  map("e", function()
+    local comment = comments[vim.api.nvim_win_get_cursor(win)[1]]
+    if not comment then
+      return
+    end
+    popup.open(comment.text, function(text)
+      if text then
+        store.update(comment.id, text)
+        vim.schedule(function()
+          marks.refresh_all()
+        end)
+      end
+      render()
+    end, store.history())
+  end, "Edit comment")
   map("s", send_selected, "Send selected comments")
   map("<CR>", send_selected, "Send selected comments")
   map("q", close, "Close preview")

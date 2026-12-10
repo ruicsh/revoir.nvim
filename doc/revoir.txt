@@ -245,8 +245,10 @@ in a later review.
 
 Preview: `:Revoir preview` opens a checklist over the payload it would
 send. `<Space>` or `x` toggles the comment on the cursor line, `a` ticks
-every comment, `n` ticks none, `s` or `<CR>` sends the selected comments,
-and `q` or `<Esc>` closes without sending. Unticked comments stay stored;
+every comment, `n` ticks none, `e` edits the comment on the cursor line in
+the comment popup (the preview stays open and redraws), `s` or `<CR>` sends
+the selected comments, and `q` or `<Esc>` closes without sending. Unticked
+comments stay stored;
 `:Revoir send` always sends everything. Sending closes the preview even
 when the send is cancelled or fails; unsent comments stay stored. The
 preview shows the plain

@@ -431,6 +431,33 @@ return function(t)
   )
   preview_keys("a")
   eq(preview_lines()[1]:sub(1, 3), "[x]", "a ticks every comment again")
+
+  -- `e` edits the comment on the cursor line in the popup over the preview;
+  -- submitting updates the store, the checklist, and the payload, and the
+  -- preview stays open for the send below. Cancelling changes nothing.
+  vim.api.nvim_win_set_cursor(0, { 3, 0 })
+  preview_keys("e")
+  local edit_buf = vim.api.nvim_get_current_buf()
+  assert(edit_buf ~= preview_buf, "e opens the edit popup over the preview")
+  eq(vim.api.nvim_buf_get_lines(edit_buf, 0, -1, false)[1], "keep two", "the popup opens on the cursor comment's text")
+  -- A headless Neovim stays in normal mode (see popup_spec), so set the lines.
+  vim.api.nvim_buf_set_lines(edit_buf, 0, -1, false, { "keep two edited" })
+  preview_keys("<C-s>")
+  vim.api.nvim_set_current_win(vim.fn.bufwinid(preview_buf))
+  eq(store.get_at_line("src/a.lua", 3, "new").text, "keep two edited", "submitting the edit updates the store")
+  assert(preview_lines()[3]:find("keep two edited", 1, true), "the checklist shows the edited text")
+  assert(preview_payload():find("keep two edited", 1, true), "the payload carries the edited text")
+  vim.api.nvim_win_set_cursor(0, { 3, 0 })
+  preview_keys("e")
+  preview_keys("<Esc>")
+  vim.api.nvim_set_current_win(vim.fn.bufwinid(preview_buf))
+  eq(
+    store.get_at_line("src/a.lua", 3, "new").text,
+    "keep two edited",
+    "cancelling the edit popup leaves the comment unchanged"
+  )
+  assert(vim.api.nvim_buf_is_valid(preview_buf), "cancelling the edit popup keeps the preview open")
+
   vim.api.nvim_win_set_cursor(0, { 2, 0 })
   preview_keys("<Space>")
   preview_keys("s")

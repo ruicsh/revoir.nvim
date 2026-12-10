@@ -96,7 +96,7 @@ In visual mode ranges are line-based, so a character-wise selection comments eve
 
 ### Preview
 
-`:Revoir preview` opens a checklist over the payload it would send: tick with `<Space>` or `x`, `a` ticks all, `n` ticks none, `s` or `<CR>` sends the selected comments, `q` or `<Esc>` closes without sending. Unticked comments stay stored for a later send; `:Revoir send` always sends everything. Sending closes the preview even when the send is cancelled or fails; unsent comments stay stored. The preview shows the plain markdown form — the form a `send.sink` receives; sidekick expands its file references only when sending.
+`:Revoir preview` opens a checklist over the payload it would send: tick with `<Space>` or `x`, `a` ticks all, `n` ticks none, `e` edits the comment on the cursor line in the comment popup (the preview stays open and redraws), `s` or `<CR>` sends the selected comments, `q` or `<Esc>` closes without sending. Unticked comments stay stored for a later send; `:Revoir send` always sends everything. Sending closes the preview even when the send is cancelled or fails; unsent comments stay stored. The preview shows the plain markdown form — the form a `send.sink` receives; sidekick expands its file references only when sending.
 
 ### Popup
 
