@@ -4,6 +4,14 @@ local store = require("revoir.store")
 local marks = require("revoir.marks")
 local location = require("revoir.location")
 
+---@class RevoirSendOpts
+---@field tool? string sidekick tool name; nil uses sidekick's current tool
+---@field extra? string|fun(default: string): string|nil extra header paragraph,
+---  or a function that receives the built header and returns the one to use
+---@field sink? fun(text: string, done: fun(ok?: boolean, err?: string)): boolean|nil receives
+---  the markdown payload instead of sidekick; call `done` once it is delivered
+
+---@type RevoirSendOpts
 local opts = {}
 
 local notify = require("revoir.notify").notify
@@ -14,12 +22,14 @@ local notify = require("revoir.notify").notify
 ---one to use. `sink` replaces sidekick entirely and receives the markdown
 ---payload (call `done` once it is delivered), so comments can go to a clipboard,
 ---another agent, or a pane.
+---@param o? RevoirSendOpts
 function M.setup(o)
   opts = o or {}
 end
 
 ---True when a custom sink replaced sidekick; the health check and the send
 ---message use it so a sink-only setup never claims a missing dependency.
+---@return boolean
 function M.has_sink()
   return opts.sink ~= nil
 end
@@ -32,6 +42,8 @@ end
 ---earlier edit can move the line a later reference points at. The rest of the
 ---header names the state the line numbers refer to, so the agent reads the
 ---right tree.
+---@param all RevoirComment[]
+---@return string
 local function header(all)
   local first = "Comments from a code review. Apply each one to the code; do not review the code."
   local heads, seen, quoted = {}, {}, false
@@ -64,8 +76,9 @@ local function header(all)
   local text = first .. anchor .. at
   -- A string is an extra paragraph after the built header; a function owns the
   -- whole header, so a project can reword the instruction without forking.
-  if type(opts.extra) == "function" then
-    local ok, res = pcall(opts.extra, text)
+  local extra = opts.extra
+  if type(extra) == "function" then
+    local ok, res = pcall(extra, text)
     if not ok then
       notify("send.extra failed: " .. tostring(res), vim.log.levels.WARN)
     elseif type(res) == "string" and res ~= "" then
@@ -73,8 +86,8 @@ local function header(all)
     end
     return text
   end
-  if type(opts.extra) == "string" and opts.extra ~= "" then
-    return text .. "\n" .. opts.extra
+  if type(extra) == "string" and extra ~= "" then
+    return text .. "\n" .. extra
   end
   return text
 end
@@ -83,6 +96,8 @@ end
 ---nothing to quote. A range quotes its block, so the agent can match more than
 ---the first line; trailing whitespace is dropped and a blank line quotes
 ---nothing.
+---@param comment RevoirComment
+---@return string[]|nil
 local function quote(comment)
   if comment.block and #comment.block > 0 then
     local out, any = {}, false
@@ -114,6 +129,10 @@ end
 
 ---A file read and parsed once per send, so every comment in it reuses the tree.
 ---`root` is nil when no parser matched the file.
+---@class RevoirParsedFile
+---@field lines string[]
+---@field source? string
+---@field root? any treesitter node
 
 ---Node types whose `name` field is the symbol a line belongs to. A list keeps
 ---the lookup language-agnostic; a grammar that names things differently simply
@@ -154,21 +173,24 @@ local symbol_types = {
 ---its excerpt, or nil when no parser is installed, the node names nothing, or
 ---the scope has no file to read. It gives the agent a second anchor: a line
 ---number can move, a function name usually does not.
+---@param comment RevoirComment
+---@param cache table<string, RevoirParsedFile|false> files already read this send
+---@return string|nil
 local function symbol(comment, cache)
   if comment.line == 0 or (comment.side or "new") == "old" or not store.readable_scope(comment.scope) then
     return nil
   end
   local key = (comment.scope or "") .. "\0" .. comment.file
-  local file = cache[key]
+  local file = cache[key] ---@type RevoirParsedFile|false|nil
   if file == nil then
     local lines = store.lines(comment.file, comment.scope)
     file = false
     if lines and #lines > 0 then
-      file = { lines = lines }
+      file = { lines = lines } ---@type RevoirParsedFile
       local lang = vim.filetype.match({ filename = comment.file })
       if lang then
         local source = table.concat(lines, "\n")
-        local ok, parser = pcall(vim.treesitter.get_string_parser, source, lang)
+        local ok, parser = pcall(vim.treesitter.get_string_parser, source, lang) ---@type boolean, any
         if ok and parser then
           local ok_parse, trees = pcall(parser.parse, parser)
           local root = ok_parse and trees and trees[1] and trees[1]:root() or nil
@@ -195,9 +217,9 @@ local function symbol(comment, cache)
       local names = node:field("name")
       local name = names and names[1]
       if name then
-        local ok_text, text = pcall(vim.treesitter.get_node_text, name, file.source)
+        local ok_text, text = pcall(vim.treesitter.get_node_text, name, file.source) ---@type boolean, string|nil
         if ok_text and text and text ~= "" then
-          return text:gsub("%s+", " ")
+          return (text:gsub("%s+", " "))
         end
       end
     end
@@ -208,6 +230,9 @@ end
 
 ---` — `name`` added after a reference so the agent knows the enclosing symbol,
 ---or an empty string when the parser cannot name one.
+---@param comment RevoirComment
+---@param cache table<string, RevoirParsedFile|false>
+---@return string
 local function ref_suffix(comment, cache)
   local name = symbol(comment, cache)
   if not name then
@@ -220,6 +245,8 @@ end
 ---comment carrying an excerpt can be checked; an old-side or revision comment
 ---has no file to compare against and is never reported. One read per file and
 ---scope keeps a large diff from being re-read for every comment.
+---@param all RevoirComment[]
+---@return RevoirComment[]
 function M.find_drifted(all)
   local out = {}
   local cache = {}
@@ -246,12 +273,15 @@ end
 ---Ask once, before sending, when a commented line changed under its comment.
 ---The agent would apply the comment to different code, so this is the one
 ---confirmation worth showing even with `silent` on.
+---@param all RevoirComment[]
+---@return boolean
 local function confirm_anchors(all)
   local stale = M.find_drifted(all)
   if #stale == 0 then
     return true
   end
-  local where = location.format(stale[1])
+  local first = stale[1]
+  local where = first and location.format(first) or ""
   if #stale > 1 then
     where = string.format("%s and %d more", where, #stale - 1)
   end
@@ -284,6 +314,8 @@ end
 ---Plain-text markdown payload, the form documented in the README, over `all`
 ---(defaulting to the stored comments). Sidekick gets `payload_text` chunks
 ---instead, which can carry file references.
+---@param all? RevoirComment[] defaults to the stored comments
+---@return string
 function M.generate_markdown(all)
   all = all or store.get_all()
   local cache = {}
@@ -303,12 +335,18 @@ end
 ---Scopes whose new side is the working tree itself. An unstaged or untracked
 ---line is exactly what a file reference points at; the index, a conflict stage,
 ---and a commit are not, unless the index still matches the file.
+---@param scope string|nil
+---@return boolean
 local function in_working_tree(scope)
   return scope == nil or scope == "" or scope == "unstaged" or scope == "untracked"
 end
 
 ---True when the file has no unstaged changes, so the index content a `staged`
 ---comment refers to is also what the working-tree file holds.
+---@param root string
+---@param file string
+---@param cache table<string, boolean>
+---@return boolean
 local function index_matches_worktree(root, file, cache)
   local known = cache[file]
   if known ~= nil then
@@ -324,6 +362,11 @@ end
 ---to be used. Mentions point at the working-tree file, so old-side comments keep
 ---the plain form: their line is gone from it. A staged comment keeps it too while
 ---the file has unstaged edits, since only the plain form names the index.
+---@param Loc any `sidekick.cli.context.location`, from an unchecked `pcall(require, ...)`
+---@param comment RevoirComment
+---@param root string repository root
+---@param clean table<string, boolean> per-send cache for the index check
+---@return table|nil sidekick text chunk
 local function mention(Loc, comment, root, clean)
   if (comment.side or "new") == "old" then
     return nil
@@ -348,6 +391,8 @@ end
 ---Payload as sidekick text chunks, so each tool formats its own file reference
 ---(`sidekick.cli.context.location` tags the chunks and `tool:format` rewrites
 ---them). Without the location context, positions fall back to the plain form.
+---@param all RevoirComment[]
+---@return table[] sidekick text chunks
 local function payload_text(all)
   local root = store.root()
   local ok, Loc = pcall(require, "sidekick.cli.context.location")
@@ -394,6 +439,8 @@ end
 ---payload was passed to the sink or sidekick (an async sink counts, before it
 ---reports back), false when nothing was sent: no comments, a cancelled drift
 ---prompt, a missing sidekick, or a sink that failed synchronously.
+---@param selected? RevoirComment[] subset to send; nil sends every stored comment
+---@return boolean handed off to the sink or sidekick
 function M.to_sidekick(selected)
   local all = selected or store.get_all()
   if selected then
@@ -434,6 +481,8 @@ function M.to_sidekick(selected)
   -- handoff. An async sink fires it after `to_sidekick` returns, so the
   -- return value below is read from the pending state, not this flag.
   local sync_done, sync_ok = false, false
+  ---@param ok? boolean defaults to true
+  ---@param err? any failure detail, reported via `tostring`
   local function done(ok, err)
     if finished then
       return

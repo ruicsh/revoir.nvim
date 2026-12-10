@@ -5,7 +5,7 @@ local M = {}
 ---file-level comment. A comment from a scoped source adds the scope, so a
 ---staged comment reads `file:10 (staged)` and the agent knows to look at the
 ---index rather than the working tree.
----@param comment RevoirComment
+---@param comment { file: string, line: number, end_line?: number, side?: "old"|"new", scope?: string }
 ---@return string
 function M.format(comment)
   local loc

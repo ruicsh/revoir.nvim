@@ -68,7 +68,7 @@ local function git_check(out)
 end
 
 ---@param out table
----@param mod table
+---@param mod any module under test, from an unchecked `pcall(require, ...)`
 ---@param name string
 ---@param label string
 local function require_function(out, mod, name, label)

@@ -68,6 +68,7 @@ function M.pick(cb)
   end
 
   local done = false
+  ---@param file string|nil
   local function finish(file)
     if done then
       return

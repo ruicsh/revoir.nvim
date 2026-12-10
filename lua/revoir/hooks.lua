@@ -65,7 +65,10 @@ end
 ---@return table|nil
 local function get_lifecycle()
   local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
-  return ok and lifecycle or nil
+  if not ok or type(lifecycle) ~= "table" then
+    return nil
+  end
+  return lifecycle
 end
 
 ---Shorten a revision for display: a hash keeps the seven characters git itself
@@ -384,6 +387,7 @@ function M.on_file_changed(tabpage)
   end, 50)
 end
 
+---Tear down codediff session state for the current tab.
 function M.on_session_closed()
   if current_tabpage then
     focused[current_tabpage] = nil

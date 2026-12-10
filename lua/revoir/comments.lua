@@ -79,6 +79,7 @@ local function comment_at_cursor()
   return comment
 end
 
+---Add a comment on the cursor line.
 function M.add_at_cursor()
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
@@ -272,7 +273,7 @@ function M.add_range(first, last)
   -- union of both ranges, so a note is never blocked without a way out.
   if existing and source and source.note_surface then
     local merged_line = math.min(line, existing.line)
-    local merged_end = math.max(end_line, existing.end_line or existing.line)
+    local merged_end = math.max(end_line or line, existing.end_line or existing.line)
     local merged_label = location.format({
       file = file,
       line = merged_line,
@@ -311,6 +312,7 @@ function M.add_range(first, last)
   end, store.history(), preview(label, start_row, end_row))
 end
 
+---Add or edit the file-level comment for the current file.
 function M.file_comment()
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
@@ -344,6 +346,7 @@ function M.file_comment()
   end
 end
 
+---Edit the comment at the cursor.
 function M.edit_at_cursor()
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
@@ -367,6 +370,7 @@ function M.edit_at_cursor()
   end, store.history(), preview(location.format(comment), first, last, not is_range or last > first))
 end
 
+---Delete the comment at the cursor after confirmation.
 function M.delete_at_cursor()
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
@@ -388,6 +392,7 @@ function M.delete_at_cursor()
   end)
 end
 
+---Move to the next comment in the current file.
 function M.goto_next()
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
@@ -415,6 +420,7 @@ function M.goto_next()
   notify("No more comments in this file", vim.log.levels.INFO)
 end
 
+---Move to the previous comment in the current file.
 function M.goto_prev()
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
@@ -450,6 +456,7 @@ function M.jump_to(comment)
   end
 end
 
+---List all comments and jump to the chosen one.
 function M.list()
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()

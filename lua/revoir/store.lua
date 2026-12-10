@@ -33,6 +33,7 @@ local function migrate_legacy_dir(legacy_data_dir)
   pcall(vim.fn.delete, legacy_data_dir, "d")
 end
 
+---Migrate comments and history from every legacy store directory.
 local function migrate_legacy_store()
   for _, dir in ipairs(legacy_data_dirs) do
     migrate_legacy_dir(dir)
@@ -110,7 +111,7 @@ end
 ---@type table<string, RevoirComment[]>
 M.comments = {}
 
-local id_counter = 0
+local id_counter = 0 ---@type number
 local loaded = false
 local path_cache = nil ---@type string|false|nil
 local repo_root = nil ---@type string|nil git root of the reviewed repository
@@ -276,7 +277,7 @@ function M.lines(file, scope)
   if not root then
     return nil
   end
-  local out
+  local out ---@type string[]
   if scope == "staged" then
     out = vim.fn.systemlist({ "git", "-C", root, "show", ":" .. file })
     if vim.v.shell_error ~= 0 then
@@ -344,6 +345,10 @@ local function storage_path()
     path_cache = false
     return nil
   end
+  if not branch then
+    path_cache = false
+    return nil
+  end
   pcall(vim.fn.mkdir, data_dir, "p")
   path_cache = store_file(project_id(root), branch)
   return path_cache
@@ -354,7 +359,10 @@ end
 ---@return string|nil
 local function legacy_storage_path()
   local root, branch = identity()
-  return root and store_file(root, branch) or nil
+  if not root or not branch then
+    return nil
+  end
+  return store_file(root, branch)
 end
 
 ---Path of the repository-wide history of comment texts. It is not keyed by
@@ -398,6 +406,7 @@ local function write_json(path, value)
   return true
 end
 
+---@return boolean written
 local function persist()
   local path = storage_path()
   if path then
@@ -443,8 +452,9 @@ local function load_history()
       table.insert(out, { text = entry.text, at = tonumber(entry.at) or now })
     end
   end
-  if imported then
-    if write_json(history_path(), out) then
+  local new_path = history_path()
+  if imported and new_path then
+    if write_json(new_path, out) then
       os.rename(path, path .. ".bak")
     end
   end
@@ -527,6 +537,7 @@ local function remember(text)
   end
 end
 
+---Load comments from disk, once per store lifetime.
 function M.load()
   if loaded then
     return
@@ -680,7 +691,12 @@ function M.update_lines(positions)
     for _, comment in ipairs(list) do
       local pos = positions[comment.id]
       if pos ~= nil then
-        local line = type(pos) == "table" and pos.line or pos
+        local line ---@type number|nil
+        if type(pos) == "table" then
+          line = pos.line
+        else
+          line = pos
+        end
         local last = type(pos) == "table" and pos.end_line or nil
         if type(line) ~= "number" then
           line = nil
@@ -797,6 +813,7 @@ function M.count()
   return count
 end
 
+---Clear all stored comments, removing the store file.
 function M.clear()
   local path = storage_path()
   if path then

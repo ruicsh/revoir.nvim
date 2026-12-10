@@ -209,6 +209,7 @@ end
 ---Subcommand table: adding one does not grow another conditional in the
 ---dispatcher. Handlers run at call time so `M.clear` and `comments` can be
 ---defined after this table.
+---@type table<string, fun(range?: number[])>
 local subcommands = {
   note = function(range)
     require("revoir.comments").note(range and range[1], range and range[2])
@@ -303,6 +304,8 @@ function M._attach_buffer(bufnr)
   source.attach(bufnr)
 end
 
+---Enter the codediff session in the current tab, keying the store to its repo
+---and preparing its panes.
 function M._check_session()
   local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
   if not ok then
@@ -318,6 +321,8 @@ function M._check_session()
   prepared_tabpage = tabpage
 end
 
+---Handle codediff switching files: re-key the store and refresh marks for
+---the new file.
 function M._on_file_select()
   local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
   if not ok then

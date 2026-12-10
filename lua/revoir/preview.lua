@@ -16,6 +16,11 @@ local separator = "--- payload ---"
 ---One checklist row: `[x] 1. \`src/a.lua:3\` text`, with the text clipped to
 ---the window width so a long comment stays on its row (the toggle key reads
 ---the cursor row, so a wrapped row would tick the wrong comment).
+---@param comment RevoirComment
+---@param index number
+---@param chosen boolean
+---@param width number
+---@return string
 local function checklist_line(comment, index, chosen, width)
   local prefix = string.format("[%s] %d. `%s` ", chosen and "x" or " ", index, location.format(comment))
   local text = comment.text:gsub("\n", " ")
@@ -33,6 +38,10 @@ end
 ---selected subset would send today. The payload is the plain markdown form;
 ---sidekick expands its file references only when it sends, so the preview
 ---names the comments exactly as a sink would receive them.
+---@param comments RevoirComment[]
+---@param chosen table<string, boolean> ticked comment ids
+---@param width number
+---@return string[]
 local function render_lines(comments, chosen, width)
   local lines = {}
   local selected = {}
@@ -64,6 +73,7 @@ end
 ---can be opened again. With nothing stored the user gets a message and no
 ---window. `kept`
 ---names comment ids to start ticked; nil ticks all.
+---@param kept? table<string, boolean> comment ids to start ticked
 function M.open(kept)
   local comments = store.get_all()
   if #comments == 0 then
@@ -86,6 +96,7 @@ function M.open(kept)
   -- cursor where it was: the checklist rows never move, so the row the
   -- cursor sits on names the comment being toggled.
   local win
+  ---@return string[] rendered lines
   local function render()
     local lines = render_lines(comments, chosen, width)
     local row, col = 1, 0
@@ -129,6 +140,7 @@ function M.open(kept)
   render()
 
   local closed = false
+  ---Close the preview window.
   local function close()
     if closed then
       return
@@ -139,11 +151,13 @@ function M.open(kept)
     end
   end
 
+  ---@param id string comment id to tick or untick
   local function toggle(id)
     chosen[id] = not chosen[id]
     render()
   end
 
+  ---Send the ticked comments, closing the preview first.
   local function send_selected()
     local selected = {}
     for _, comment in ipairs(comments) do
@@ -162,6 +176,9 @@ function M.open(kept)
     send.to_sidekick(selected)
   end
 
+  ---@param lhs string
+  ---@param rhs string|fun()
+  ---@param desc string
   local function map(lhs, rhs, desc)
     vim.keymap.set("n", lhs, rhs, { buffer = buf, noremap = true, silent = true, desc = desc })
   end

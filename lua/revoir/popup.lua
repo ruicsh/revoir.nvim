@@ -103,9 +103,13 @@ function M.open(initial_text, callback, history, preview)
   end
   local title = " Comment (" .. table.concat(hints, ", ") .. ") "
 
-  local preview_win, preview_buf, preview_height
-  local preview_first, preview_last, preview_start, preview_loaded
-  local mark_preview, load_full_preview
+  local preview_win ---@type number|nil
+  local preview_buf ---@type number|nil
+  local preview_height ---@type number|nil
+  local preview_first, preview_last, preview_start = 0, 0, 0 ---@type number, number, number
+  local preview_loaded = false
+  local mark_preview
+  local load_full_preview = function() end
   if preview and preview.first then
     -- Leave room for the input window and both borders on a short screen.
     local max_rows = math.max(3, math.min(preview_max_rows, vim.o.lines - height - 8))
@@ -138,7 +142,7 @@ function M.open(initial_text, callback, history, preview)
   local top = math.max(0, math.floor((vim.o.lines - total_height) / 2) - 1)
   local left = math.max(0, math.floor((vim.o.columns - width) / 2))
 
-  if preview_height then
+  if preview_height and preview then
     preview_win = vim.api.nvim_open_win(preview_buf, false, {
       relative = "editor",
       width = width,
@@ -163,6 +167,7 @@ function M.open(initial_text, callback, history, preview)
 
     ---Highlight the commented rows. `offset` is how many rows the preview starts
     ---above the comment, so the same call serves the slice and the whole file.
+    ---@param mark_offset number
     mark_preview = function(mark_offset)
       if preview.mark == false then
         return
@@ -210,7 +215,7 @@ function M.open(initial_text, callback, history, preview)
   ---popups dimming the same buffer do not clear each other's dim.
   local closed = false
   local dimmed = {}
-  local dim_group
+  local dim_group ---@type number|nil
   local function restore_dim()
     for _, mark in ipairs(dimmed) do
       if vim.api.nvim_buf_is_valid(mark.buf) then
@@ -300,6 +305,7 @@ function M.open(initial_text, callback, history, preview)
     end
   end
 
+  ---@param text string
   local function set_text(text)
     vim.api.nvim_buf_clear_namespace(buf, reference_ns, 0, -1)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(text, "\n"))
@@ -310,7 +316,7 @@ function M.open(initial_text, callback, history, preview)
   ---len`; setting the cursor first would clamp an end-of-line position to the
   ---last character, which is exactly the off-by-one this avoids. The popup may
   ---have been closed while a picker was open; then there is nothing to return to.
-  ---@param cursor? number[] 1-based row, 0-based col of the insertion point
+  ---@param cursor? [number, number] 1-based row, 0-based col of the insertion point
   local function resume_insert(cursor)
     if not vim.api.nvim_win_is_valid(win) then
       return
@@ -330,7 +336,7 @@ function M.open(initial_text, callback, history, preview)
   ---that gets the reference highlight, so a trailing space stays unhighlighted.
   ---Only single-line references are produced, so the line model is enough.
   ---@param text string
-  ---@param cursor number[] 1-based row, 0-based col of the insertion point
+  ---@param cursor [number, number] 1-based row, 0-based col of the insertion point
   ---@param hl_len? number defaults to the whole text
   local function insert_text(text, cursor, hl_len)
     if not (vim.api.nvim_win_is_valid(win) and vim.api.nvim_buf_is_valid(buf)) then
@@ -372,6 +378,7 @@ function M.open(initial_text, callback, history, preview)
   ---An entry equal to the text already in the buffer is skipped: when the popup
   ---opens on an existing comment, that comment is the draft, and landing on it
   ---first would make the key look broken and hide the rest of the list.
+  ---@param delta number +1 older, -1 newer
   local function step(delta)
     if #history == 0 then
       return
@@ -393,10 +400,11 @@ function M.open(initial_text, callback, history, preview)
       end
     end
     index = target
-    set_text(target == 0 and (draft or "") or history[target])
+    set_text(target == 0 and (draft or "") or history[target] or "")
     vim.cmd("startinsert!")
   end
 
+  ---Return focus to the window that was current before the popup opened.
   local function restore_focus()
     vim.defer_fn(function()
       if prev_win and vim.api.nvim_win_is_valid(prev_win) then
@@ -406,6 +414,7 @@ function M.open(initial_text, callback, history, preview)
     end, 10)
   end
 
+  ---Close the popup and preview windows, removing the dim first.
   local function close_window()
     if closed then
       return
@@ -421,6 +430,7 @@ function M.open(initial_text, callback, history, preview)
     restore_focus()
   end
 
+  ---Close the popup and pass its text (or nil when empty) to the callback.
   local function submit()
     local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
     local text = table.concat(lines, "\n"):gsub("%s+$", "")
@@ -432,6 +442,7 @@ function M.open(initial_text, callback, history, preview)
     end
   end
 
+  ---Close the popup and pass nil to the callback.
   local function cancel()
     close_window()
     callback(nil)
@@ -453,8 +464,12 @@ function M.open(initial_text, callback, history, preview)
     end,
   })
 
+  ---@param key "prev_history"|"next_history"|"reference"|"preview" a `RevoirPopupKeys` field name
+  ---@param rhs string|fun()
+  ---@param desc string
   local function map(key, rhs, desc)
-    local lhs = config[key]
+    local lhs ---@type string|false|nil
+    lhs = config[key]
     if lhs and lhs ~= "" then
       vim.keymap.set({ "i", "n" }, lhs, rhs, { buffer = buf, noremap = true, desc = desc })
     end

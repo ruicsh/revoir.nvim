@@ -10,7 +10,10 @@ local notify = require("revoir.notify").notify
 ---@return table|nil
 local function lifecycle()
   local ok, mod = pcall(require, "codediff.ui.lifecycle")
-  return ok and mod or nil
+  if not ok or type(mod) ~= "table" then
+    return nil
+  end
+  return mod
 end
 
 ---@param bufnr? number

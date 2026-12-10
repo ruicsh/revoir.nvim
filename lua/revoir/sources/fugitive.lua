@@ -45,11 +45,13 @@ local function walk(lines, fn)
     local line = lines[i]
     local status, path = line:match(ENTRY)
 
-    if status and path ~= "" then
+    if status and path and path ~= "" then
       -- A file entry is a comment target on its own: that is a file-level
       -- comment, stored as line 0.
       file, in_hunk = path, false
-      fn(i, { file = file, line = 0, side = "new", scope = scope, at_file_anchor = true })
+      local entry_pos ---@type RevoirPosition
+      entry_pos = { file = path, line = 0, side = "new", scope = scope, at_file_anchor = true }
+      fn(i, entry_pos)
     else
       local heading = line:match(HEADING)
       if heading then
@@ -79,7 +81,11 @@ local function walk(lines, fn)
           -- Anything else ends the hunk: a stray indented line is not diff.
           in_hunk = false
         end
-        fn(i, pos and { file = file, line = pos.line, side = pos.side, scope = scope } or nil)
+        local entry ---@type RevoirPosition|nil
+        if pos and file and pos.line and pos.side then
+          entry = { file = file, line = pos.line, side = pos.side, scope = scope }
+        end
+        fn(i, entry)
       else
         fn(i, nil)
       end
@@ -125,7 +131,7 @@ end
 ---@return string|nil
 function M.repo_root(bufnr)
   local ok, root = pcall(vim.fn.FugitiveWorkTree, bufnr or 0)
-  if ok and root and root ~= "" then
+  if ok and type(root) == "string" and root ~= "" then
     return root
   end
   return nil
@@ -147,8 +153,11 @@ function M.range(start_row, end_row)
     end
   end)
 
-  local file, scope, side
-  local lo, hi
+  local file ---@type string|nil
+  local scope ---@type string|nil
+  local side ---@type "old"|"new"
+  local lo ---@type number
+  local hi ---@type number
   for lnum = first, last do
     local pos = picked[lnum]
     if not pos or pos.line == 0 then
@@ -177,6 +186,9 @@ end
 ---@return { comment: RevoirComment, row: number, last_row: number }[] runs
 ---@return table<number, number> hidden line comments per entry row (0-based)
 function M.positions(lines, comments)
+  ---@param file string
+  ---@param scope string|nil
+  ---@return string
   local function key(file, scope)
     return (scope or "") .. "\0" .. file
   end

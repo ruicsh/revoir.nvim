@@ -25,6 +25,7 @@ local M = {}
 ---  buffer rows of a comment whose buffer holds the file content
 ---@field jump fun(comment: RevoirComment): boolean returns true when handled
 ---@field repo_root? fun(bufnr?: number): string|nil
+---@field attach? fun(bufnr: number) start tracking a buffer; note surfaces only
 ---@field note_surface? boolean the buffer is an ordinary file, so `:Revoir note`
 ---  adds or edits a line note instead of the diff add key
 

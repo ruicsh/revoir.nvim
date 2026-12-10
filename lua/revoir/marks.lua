@@ -44,6 +44,7 @@ local function wrap(text, width)
       local available = width - vim.fn.strdisplaywidth(indent)
       local current, current_width = "", 0
 
+      ---Append the pending line to `out`, then reset it.
       local function flush()
         if current ~= "" then
           table.insert(out, indent .. current)
@@ -122,7 +123,7 @@ local function text_width(bufnr)
 end
 
 ---@param text string
----@param width number content width in display cells
+---@param content_width number content width in display cells
 ---@return table[] virt_lines
 local function build_box(text, content_width)
   local lines = wrap(text, content_width)
@@ -136,7 +137,7 @@ local function build_box(text, content_width)
   table.insert(virt_lines, { { "╭" .. string.rep("─", width + 2) .. "╮", "RevoirComment" } })
   for _, line in ipairs(lines) do
     local padding = width - vim.fn.strdisplaywidth(line)
-    table.insert(virt_lines, { { "│ " .. line .. string.rep(" ", padding) .. " │", "RevoirComment" } })
+    table.insert(virt_lines, { { "│ " .. line .. string.rep(" ", math.floor(padding)) .. " │", "RevoirComment" } })
   end
   table.insert(virt_lines, { { "╰" .. string.rep("─", width + 2) .. "╯", "RevoirComment" } })
   return virt_lines
@@ -144,7 +145,7 @@ end
 
 ---@param bufnr number
 ---@param side "old"|"new"
----@param file string
+---@param file? string
 ---@param scope? string revision slice the pane shows; nil for the working tree
 function M.render_for_buffer(bufnr, side, file, scope)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) or not file then
@@ -239,12 +240,12 @@ function M.render_fugitive(bufnr, lines, runs, hidden)
   end
   vim.api.nvim_buf_clear_namespace(bufnr, ns_id, 0, -1)
 
-  if not lines then
-    lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  end
+  local buffer_lines ---@type string[]
+  buffer_lines = lines or vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   if not runs then
-    runs, hidden = require("revoir.sources.fugitive").positions(lines, store.get_all())
+    runs, hidden = require("revoir.sources.fugitive").positions(buffer_lines, store.get_all())
   end
+  hidden = hidden or {}
 
   local signed = {}
   local width = text_width(bufnr)
@@ -287,6 +288,7 @@ function M.render_fugitive(bufnr, lines, runs, hidden)
   end
 end
 
+---Clear comment marks from every buffer.
 function M.clear_all()
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_valid(bufnr) then
