@@ -365,6 +365,106 @@ return function(t)
   send.to_sidekick()
   eq(store.count(), 1, "a throwing sink keeps the comments")
   store.clear()
+
+  -- A selective send hands off only the given subset: the rest stays stored,
+  -- and the payload renumbers what it sends.
+  require("revoir").setup({})
+  package.loaded["sidekick.cli"] = {
+    send = function(opts)
+      sent = flatten(opts.text)
+    end,
+  }
+  store.add("src/a.lua", 1, "keep one")
+  local dropped = store.add("src/a.lua", 2, "drop me")
+  store.add("src/a.lua", 3, "keep two")
+  local subset = {}
+  for _, comment in ipairs(store.get_all()) do
+    if comment.id ~= dropped.id then
+      subset[#subset + 1] = comment
+    end
+  end
+  eq(send.to_sidekick(subset), true, "a selective send reports the handoff")
+  assert(sent:find("keep one", 1, true), "the selective payload carries the first kept comment")
+  assert(sent:find("keep two", 1, true), "the selective payload carries the second kept comment")
+  assert(not sent:find("drop me", 1, true), "the selective payload omits the unselected comment")
+  eq(store.count(), 1, "only the sent subset is removed")
+  eq(store.get_all()[1].id, dropped.id, "the unselected comment survives a selective send")
+  store.clear()
+
+  -- `:Revoir preview` lists every comment selected, toggling a line updates
+  -- the payload below it, and `s` sends only the selected subset.
+  store.add("src/a.lua", 1, "keep one")
+  store.add("src/a.lua", 2, "drop me")
+  store.add("src/a.lua", 3, "keep two")
+  require("revoir")._command({ "preview" })
+  local preview_buf = vim.api.nvim_get_current_buf()
+  local function preview_lines()
+    return vim.api.nvim_buf_get_lines(preview_buf, 0, -1, false)
+  end
+  local function preview_keys(keys)
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), "xt", false)
+  end
+  local function preview_payload()
+    -- The checklist names every comment too, so only the text below the
+    -- separator is the payload that would be sent.
+    local lines = preview_lines()
+    for i, line in ipairs(lines) do
+      if line:match("^%-%-%-") then
+        return table.concat(vim.list_slice(lines, i + 1), "\n")
+      end
+    end
+    return ""
+  end
+  eq(preview_lines()[1]:sub(1, 3), "[x]", "the preview starts with every comment selected")
+  eq(preview_lines()[2]:sub(1, 3), "[x]", "the preview selects the second comment too")
+  assert(preview_payload():find("drop me", 1, true), "the preview payload carries every comment at first")
+  vim.api.nvim_win_set_cursor(0, { 2, 0 })
+  preview_keys("<Space>")
+  eq(preview_lines()[2]:sub(1, 3), "[ ]", "space unticks the comment on the cursor line")
+  assert(not preview_payload():find("drop me", 1, true), "unticking removes the comment from the payload")
+  assert(preview_payload():find("keep one", 1, true), "unticking keeps the other comments in the payload")
+  preview_keys("n")
+  eq(preview_lines()[1]:sub(1, 3), "[ ]", "n unticks every comment")
+  assert(
+    preview_payload():find("no comments selected", 1, true),
+    "an empty selection previews a placeholder, not a bare header"
+  )
+  preview_keys("a")
+  eq(preview_lines()[1]:sub(1, 3), "[x]", "a ticks every comment again")
+  vim.api.nvim_win_set_cursor(0, { 2, 0 })
+  preview_keys("<Space>")
+  preview_keys("s")
+  assert(sent:find("keep one", 1, true), "sending from the preview carries the kept comments")
+  assert(not sent:find("drop me", 1, true), "sending from the preview omits the unticked comment")
+  eq(store.count(), 1, "sending from the preview removes only the selected comments")
+  eq(store.get_all()[1].text, "drop me", "the unticked comment survives a preview send")
+  assert(not vim.api.nvim_buf_is_valid(preview_buf), "sending from the preview closes it")
+  store.clear()
+
+  -- Sending closes the preview even when the drift prompt is cancelled; the
+  -- comments stay stored, so the preview can be opened again.
+  vim.fn.writefile({ "pv one", "pv two" }, repo .. "/preview-anchor.lua")
+  store.add("preview-anchor.lua", 1, "drifted pick")
+  store.add("preview-anchor.lua", 2, "unticked pick")
+  vim.fn.writefile({ "PV one", "pv two" }, repo .. "/preview-anchor.lua")
+  require("revoir.preview").open()
+  local drift_buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_win_set_cursor(0, { 2, 0 })
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Space>", true, false, true), "xt", false)
+  local orig_confirm_preview = vim.fn.confirm
+  vim.fn.confirm = function()
+    return 2
+  end
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("s", true, false, true), "xt", false)
+  vim.fn.confirm = orig_confirm_preview
+  assert(not vim.api.nvim_buf_is_valid(drift_buf), "a cancelled send closes the preview")
+  eq(store.count(), 2, "cancelling the drift prompt keeps every comment")
+  store.clear()
+
+  -- With nothing stored the preview is a message, not an empty window.
+  local before_buf = vim.api.nvim_get_current_buf()
+  require("revoir.preview").open()
+  eq(vim.api.nvim_get_current_buf(), before_buf, "an empty preview opens no window")
   require("revoir").setup({})
   package.loaded["sidekick.cli"] = {
     send = function() end,

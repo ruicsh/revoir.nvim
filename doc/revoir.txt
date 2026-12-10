@@ -34,6 +34,7 @@ Features:
 - Comments stored per repository and branch
 - Send every comment as markdown, then clear them: to sidekick.nvim or your
   own `send.sink`
+- Preview the payload and send a chosen subset (`:Revoir preview`)
 
 ================================================================================
 2. REQUIREMENTS                                      *revoir-requirements*
@@ -173,6 +174,7 @@ your own config. This lazy.nvim `keys` table keeps the old defaults: >lua
       { "<localleader>e", "<cmd>Revoir edit<cr>", desc = "Edit comment" },
       { "<localleader>d", "<cmd>Revoir delete<cr>", desc = "Delete comment" },
       { "<localleader>l", "<cmd>Revoir list<cr>", desc = "List comments" },
+      { "<localleader>S", "<cmd>Revoir preview<cr>", desc = "Preview comments" },
       { "]n", "<cmd>Revoir next<cr>", desc = "Next comment" },
       { "[n", "<cmd>Revoir prev<cr>", desc = "Previous comment" },
       { "<localleader>s", "<cmd>Revoir send<cr>", desc = "Send comments" },
@@ -240,6 +242,16 @@ keyed by branch. By default the last 50 texts are kept for 30 days; see
 `history` in |revoir-installation| for `max_entries` and `ttl`. The history
 outlives sending or closing a review, so feedback written earlier can be reused
 in a later review.
+
+Preview: `:Revoir preview` opens a checklist over the payload it would
+send. `<Space>` or `x` toggles the comment on the cursor line, `a` ticks
+every comment, `n` ticks none, `s` or `<CR>` sends the selected comments,
+and `q` or `<Esc>` closes without sending. Unticked comments stay stored;
+`:Revoir send` always sends everything. Sending closes the preview even
+when the send is cancelled or fails; unsent comments stay stored. The
+preview shows the plain
+markdown form — the form a `send.sink` receives; sidekick expands its
+file references only when sending.
 
 ================================================================================
 6. STORAGE                                              *revoir-storage*

@@ -29,6 +29,7 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
     { "<localleader>e", "<cmd>Revoir edit<cr>", desc = "Edit comment" },
     { "<localleader>d", "<cmd>Revoir delete<cr>", desc = "Delete comment" },
     { "<localleader>l", "<cmd>Revoir list<cr>", desc = "List comments" },
+    { "<localleader>S", "<cmd>Revoir preview<cr>", desc = "Preview comments" },
     { "]n", "<cmd>Revoir next<cr>", desc = "Next comment" },
     { "[n", "<cmd>Revoir prev<cr>", desc = "Previous comment" },
     { "<localleader>s", "<cmd>Revoir send<cr>", desc = "Send comments" },
@@ -54,7 +55,7 @@ Fugitive hunk comments store the file line and side from the `@@` header; file e
 
 **Scopes.** Staged and unstaged are separate: the same line is two comments. The scope is part of the sent location (`src/api.ts:12 (staged)`), so the agent reads the index, not the working tree. Fugitive uses `staged`, `unstaged`, and `untracked`; codediff revision panes use `staged`, `commit:abc1234`, `rev:abc1234..def5678`, `conflict:2`. Working-tree diffs and notes are unscoped.
 
-**Notes.** `:Revoir note` comments the cursor line in any repository file; `:'<,'>Revoir note` comments a range. Notes are working-tree comments, so a note and a working-tree diff comment on one line are one comment. An extmark follows edits, and `:write` records the new line. A selection overlapping a note edits it and covers both ranges. Notes show in next/prev, the list, and the payload. Other commands: `file`, `edit`, `delete`, `list`, `next`, `prev`, `send`, `clear` (discard), `close` (clear and close the review tab).
+**Notes.** `:Revoir note` comments the cursor line in any repository file; `:'<,'>Revoir note` comments a range. Notes are working-tree comments, so a note and a working-tree diff comment on one line are one comment. An extmark follows edits, and `:write` records the new line. A selection overlapping a note edits it and covers both ranges. Notes show in next/prev, the list, and the payload. Other commands: `file`, `edit`, `delete`, `list`, `next`, `prev`, `preview` (choose a subset to send), `send`, `clear` (discard), `close` (clear and close the review tab).
 
 ## Options
 
@@ -92,6 +93,10 @@ opts = {
 Map the commands yourself; the `keys` table in the spec above keeps the old defaults. They are global: `]n`/`[n` claim the key in every buffer. Use leader keys, or `ft = "fugitive"` for next/prev, to scope them; codediff panes carry the reviewed file's filetype, so `ft` cannot.
 
 In visual mode ranges are line-based, so a character-wise selection comments every line it touches. The box sits under the last selected line (`RevoirRange`, linked to `Visual`). A selection spanning both sides of a fugitive hunk is refused; inside a hunk, lines map to file lines. Edit/delete find a range from any covered line. Popup keys are configured through `opts.keys`.
+
+### Preview
+
+`:Revoir preview` opens a checklist over the payload it would send: tick with `<Space>` or `x`, `a` ticks all, `n` ticks none, `s` or `<CR>` sends the selected comments, `q` or `<Esc>` closes without sending. Unticked comments stay stored for a later send; `:Revoir send` always sends everything. Sending closes the preview even when the send is cancelled or fails; unsent comments stay stored. The preview shows the plain markdown form — the form a `send.sink` receives; sidekick expands its file references only when sending.
 
 ### Popup
 

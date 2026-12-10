@@ -384,19 +384,41 @@ local function payload_text(all)
   return lines
 end
 
----Send every comment, then remove them all. With `send.sink` the markdown
----payload goes to that function and sidekick is not loaded; otherwise sidekick
----receives the chunk payload above. A sink finishes by calling `done`, so an
----asynchronous delivery only clears the comments once it reports success.
-function M.to_sidekick()
-  local all = store.get_all()
+---Send comments, then remove the ones that were sent. With no argument every
+---stored comment goes; `selected` sends only that subset (still-stored
+---comments only, in the order given), so a preview can send part of a review
+---and leave the rest. With `send.sink` the markdown payload goes to that
+---function and sidekick is not loaded; otherwise sidekick receives the chunk
+---payload above. A sink finishes by calling `done`, so an asynchronous
+---delivery only clears them when it reports success. Returns true when the
+---payload was passed to the sink or sidekick (an async sink counts, before it
+---reports back), false when nothing was sent: no comments, a cancelled drift
+---prompt, a missing sidekick, or a sink that failed synchronously.
+function M.to_sidekick(selected)
+  local all = selected or store.get_all()
+  if selected then
+    -- A subset built earlier (a preview) can name comments that are no
+    -- longer stored; send what is still there, once each.
+    local stored, seen = {}, {}
+    for _, comment in ipairs(store.get_all()) do
+      stored[comment.id] = comment
+    end
+    local kept = {}
+    for _, comment in ipairs(all) do
+      if stored[comment.id] and not seen[comment.id] then
+        seen[comment.id] = true
+        kept[#kept + 1] = stored[comment.id]
+      end
+    end
+    all = kept
+  end
   if #all == 0 then
     notify("No comments to send", vim.log.levels.WARN)
-    return
+    return false
   end
 
   if not confirm_anchors(all) then
-    return
+    return false
   end
 
   -- A send is a snapshot: an async sink can finish after the user has written
@@ -408,14 +430,20 @@ function M.to_sidekick()
   end
 
   local finished = false
+  -- Whether `done` already fired synchronously, and how it judged the
+  -- handoff. An async sink fires it after `to_sidekick` returns, so the
+  -- return value below is read from the pending state, not this flag.
+  local sync_done, sync_ok = false, false
   local function done(ok, err)
     if finished then
       return
     end
     finished = true
+    sync_done = true
     if ok == nil then
       ok = true
     end
+    sync_ok = ok
     if not ok then
       notify("Failed to send comments: " .. tostring(err or "sink reported failure"), vim.log.levels.ERROR)
       return
@@ -444,17 +472,20 @@ function M.to_sidekick()
       -- sink; report it rather than leave the send looking like a no-op.
       done(false, "sink returned false without calling done")
     end
-    return
+    -- Still pending after the call: the payload is with the sink, so the
+    -- handoff happened even though its verdict has not come back yet.
+    return not sync_done or sync_ok
   end
 
   local ok, sidekick = pcall(require, "sidekick.cli")
   if not ok then
     notify("sidekick.nvim not installed", vim.log.levels.ERROR)
-    return
+    return false
   end
 
   local sent, err = pcall(sidekick.send, { text = payload_text(all), name = opts.tool })
   done(sent, err)
+  return sync_ok
 end
 
 return M

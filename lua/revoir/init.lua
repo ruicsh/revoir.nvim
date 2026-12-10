@@ -195,11 +195,11 @@ function M.setup(opts)
   end, {
     nargs = "+",
     range = true,
-    desc = "Add, edit, delete, list, navigate, send, close, or clear review comments",
+    desc = "Add, edit, delete, list, navigate, preview, send, close, or clear review comments",
     complete = function(arglead)
       return vim.tbl_filter(function(name)
         return name:find("^" .. vim.pesc(arglead)) ~= nil
-      end, { "note", "file", "edit", "delete", "list", "next", "prev", "send", "close", "clear" })
+      end, { "note", "file", "edit", "delete", "list", "next", "prev", "preview", "send", "close", "clear" })
     end,
   })
 
@@ -231,6 +231,9 @@ local subcommands = {
   prev = function()
     require("revoir.comments").goto_prev()
   end,
+  preview = function()
+    require("revoir.preview").open()
+  end,
   send = function()
     send.to_sidekick()
   end,
@@ -254,7 +257,7 @@ function M._command(fargs, range)
   end
   notify.notify(
     string.format(
-      "Unknown :Revoir subcommand %q; use :Revoir note, file, edit, delete, list, next, prev, send, close, or clear",
+      "Unknown :Revoir subcommand %q; use :Revoir note, file, edit, delete, list, next, prev, preview, send, close, or clear",
       fargs[1] or ""
     ),
     vim.log.levels.WARN
