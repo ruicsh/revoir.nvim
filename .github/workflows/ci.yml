@@ -23,6 +23,22 @@ jobs:
       - name: Run luacheck
         run: make lint
 
+  types:
+    name: Type-check with EmmyLua
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install emmylua_check
+        run: |
+          version=0.25.1
+          mkdir -p "$RUNNER_TEMP/emmylua-check"
+          curl -fsSL -o "$RUNNER_TEMP/emmylua_check.tar.gz" \
+            "https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/$version/emmylua_check-linux-x64.tar.gz"
+          tar -xzf "$RUNNER_TEMP/emmylua_check.tar.gz" -C "$RUNNER_TEMP/emmylua-check"
+          echo "$RUNNER_TEMP/emmylua-check" >> "$GITHUB_PATH"
+      - name: Run emmylua_check
+        run: make types
+
   format:
     name: Check formatting
     runs-on: ubuntu-latest

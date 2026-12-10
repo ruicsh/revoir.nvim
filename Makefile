@@ -1,7 +1,7 @@
 # revoir.nvim Makefile
 # Branch-scoped review comments for codediff.nvim
 
-.PHONY: test test-file test-fugitive test-codediff lint format check demo help
+.PHONY: test test-file test-fugitive test-codediff lint format types check demo help
 
 # Where the end-to-end tests find vim-fugitive and codediff.nvim. CI clones them
 # into a temp directory and overrides DEPS_DIR; locally this defaults to
@@ -36,8 +36,13 @@ lint:
 format:
 	@stylua lua/ plugin/ tests/
 
-# Run all checks (format, lint, tests, fugitive and codediff end-to-end)
-check: format lint test test-fugitive test-codediff
+# Type-check Lua with EmmyLua; needs emmylua_check on PATH
+# (release binary: https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases)
+types:
+	@emmylua_check lua/ plugin/ -c ./.emmyrc.json --warnings-as-errors
+
+# Run all checks (format, lint, types, tests, fugitive and codediff end-to-end)
+check: format lint types test test-fugitive test-codediff
 
 # End-to-end fugitive test. Skips when vim-fugitive is not installed.
 test-fugitive:
@@ -68,7 +73,8 @@ help:
 	@echo "  make test-codediff     End-to-end codediff review surface test"
 	@echo "  make lint              Run luacheck linter"
 	@echo "  make format            Format code with stylua"
-	@echo "  make check             Run format, lint, tests, fugitive, codediff"
+	@echo "  make types             Type-check Lua with EmmyLua"
+	@echo "  make check             Run format, lint, types, tests, fugitive, codediff"
 	@echo "  make demo              Re-record the README GIF into assets/demo.gif"
 	@echo "  make help              Show this help message"
 	@echo ""
