@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Weekly float of the e2e dependencies at their latest commits; PR/push
+  # runs use the pinned SHAs in the e2e job.
+  schedule:
+    - cron: "0 6 * * 1"
 
 jobs:
   lint:
@@ -52,12 +56,20 @@ jobs:
           args: --check lua/ plugin/ tests/
 
   test:
-    name: Run tests (Neovim ${{ matrix.neovim }})
-    runs-on: ubuntu-latest
+    name: Run tests (${{ matrix.os }}, Neovim ${{ matrix.neovim }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        neovim: ["v0.10.0", "stable"]
+        include:
+          - os: ubuntu-latest
+            neovim: "v0.10.0"
+          - os: ubuntu-latest
+            neovim: "stable"
+          # Windows is covered on stable only: the versioned Windows assets
+          # predate the current naming, and stable is what ships.
+          - os: windows-latest
+            neovim: "stable"
     steps:
       - uses: actions/checkout@v4
       - name: Install Neovim (${{ matrix.neovim }})
@@ -66,7 +78,22 @@ jobs:
           neovim: true
           version: ${{ matrix.neovim }}
       - name: Run tests
+        if: runner.os != 'Windows'
         run: make test
+      # No make on the Windows runner; replicate the Makefile test target.
+      - name: Run tests (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP ("revoir-test-" + [guid]::NewGuid().ToString())
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          $env:XDG_DATA_HOME = Join-Path $tmp "data"
+          try {
+            & nvim --headless -u NONE --noplugin -l tests/test_revoir.lua
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+          }
 
   e2e:
     name: Run integration tests
@@ -78,7 +105,18 @@ jobs:
         with:
           neovim: true
           version: stable
-      - name: Clone the review surfaces
+      # Pinned so an upstream breakage does not red this repo's CI. Bump the
+      # SHAs deliberately; the scheduled run below floats latest instead.
+      - name: Clone the review surfaces (pinned)
+        if: github.event_name != 'schedule'
+        run: |
+          mkdir -p "$RUNNER_TEMP/deps"
+          git clone https://github.com/tpope/vim-fugitive.git "$RUNNER_TEMP/deps/vim-fugitive"
+          git -C "$RUNNER_TEMP/deps/vim-fugitive" checkout 3b753cf8c6a4dcde6edee8827d464ba9b8c4a6f0
+          git clone https://github.com/esmuellert/codediff.nvim.git "$RUNNER_TEMP/deps/codediff.nvim"
+          git -C "$RUNNER_TEMP/deps/codediff.nvim" checkout 5e9cbc13c5b542813a43217cb2d8d4cd30854899
+      - name: Clone the review surfaces (latest, scheduled float)
+        if: github.event_name == 'schedule'
         run: |
           mkdir -p "$RUNNER_TEMP/deps"
           git clone --depth 1 https://github.com/tpope/vim-fugitive.git "$RUNNER_TEMP/deps/vim-fugitive"
