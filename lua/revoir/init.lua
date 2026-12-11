@@ -17,6 +17,11 @@ local resize_timer
 ---a full marks redraw) on every switch.
 ---@type number|nil
 local prepared_tabpage
+---Tabpage whose diffview view is already entered (store keyed to its repo).
+---The BufEnter retry skips re-entering it on every pane switch, refreshing
+---marks only.
+---@type number|nil
+local prepared_diffview_tabpage
 
 ---Session checks used to fire on a fixed 100ms timer and hope codediff had
 ---finished building its panes; on a slow session they simply missed, leaving
@@ -120,7 +125,7 @@ local function collect_unknown(tbl, allowed, prefix, out)
   end
 end
 
----Attach revoir to codediff sessions and fugitive status buffers.
+---Attach revoir to codediff sessions, diffview views, and fugitive status buffers.
 ---@param opts? { sidekick?: { tool?: string }, send?: RevoirSendOpts, keys?: RevoirPopupKeysOpt, history?: { max_entries?: number|false, ttl?: number|false|string }, reference?: fun(cb: fun(file: string|nil))|false, silent?: boolean, focus_modified_pane?: boolean } `sidekick.tool` is the sidekick tool that receives sent comments; nil keeps sidekick's current tool. `send.extra` adds to the payload header, and `send.sink` replaces sidekick with a function that receives the markdown. `keys` overrides the comment popup keys. `history` sets how many past comment texts the popup keeps and for how long. `reference` replaces the `vim.ui.select` file picker used by the popup's reference key; it calls `cb` with a repository-relative file path, or nil when cancelled. Set it to `false` to turn the action off. `silent` mutes info and warning messages; errors still show.
 function M.setup(opts)
   -- plugin/revoir.lua calls setup() with no opts after the user's config has
@@ -241,10 +246,63 @@ function M.setup(opts)
     end,
   })
 
+  -- Diffview views are tab-scoped like codediff sessions. `DiffviewViewOpened`
+  -- and `DiffviewViewEnter` key the store to the view's repository and draw
+  -- marks; a pane buffer entering a window redraws them for the file now on
+  -- show, which is how cycling files in the panel reaches revoir (there is no
+  -- file-change event of its own).
+  vim.api.nvim_create_autocmd("User", {
+    group = augroup,
+    pattern = { "DiffviewViewOpened", "DiffviewViewEnter" },
+    callback = function()
+      local tabpage = vim.api.nvim_get_current_tabpage()
+      vim.schedule(function()
+        M._check_diffview(tabpage)
+      end)
+    end,
+  })
+
+  vim.api.nvim_create_autocmd("User", {
+    group = augroup,
+    pattern = { "DiffviewDiffBufWinEnter", "DiffviewDiffBufRead" },
+    callback = function()
+      vim.schedule(function()
+        local ok, diffview = pcall(require, "revoir.sources.diffview")
+        if ok then
+          diffview.refresh(0)
+        end
+      end)
+    end,
+  })
+
+  vim.api.nvim_create_autocmd("User", {
+    group = augroup,
+    pattern = "DiffviewViewClosed",
+    callback = function()
+      prepared_diffview_tabpage = nil
+    end,
+  })
+
+  -- A pane buffer can start showing a new file without diffview emitting
+  -- either event above while the layout is reused, so BufEnter retries the
+  -- check for the tab until its view is entered.
+  vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter" }, {
+    group = augroup,
+    callback = function(ev)
+      vim.schedule(function()
+        local ok, diffview = pcall(require, "revoir.sources.diffview")
+        if ok and diffview.matches(ev.buf) then
+          M._check_diffview(vim.api.nvim_get_current_tabpage())
+        end
+      end)
+    end,
+  })
+
   vim.api.nvim_create_autocmd("TabClosed", {
     group = augroup,
     callback = function()
       prepared_tabpage = nil
+      prepared_diffview_tabpage = nil
       shape_warned = false
       hooks.on_tab_closed()
     end,
@@ -268,17 +326,25 @@ function M.setup(opts)
           marks.refresh(hooks.current_scope())
         end
         local ok_fugitive, fugitive = pcall(require, "revoir.sources.fugitive")
-        if not ok_fugitive then
-          return
-        end
         -- Only status buffers visible in this tab: a background one would be
         -- wrapped to this tab's width and then corrected on BufWinEnter.
         local seen = {}
         for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
           local bufnr = vim.api.nvim_win_get_buf(win)
-          if not seen[bufnr] and fugitive.matches(bufnr) then
+          if not seen[bufnr] and ok_fugitive and fugitive.matches(bufnr) then
             seen[bufnr] = true
             fugitive.refresh(bufnr)
+          end
+        end
+        -- Diffview panes likewise re-wrap to this tab's pane widths, and only
+        -- from the view's own tab.
+        local ok_diffview, diffview = pcall(require, "revoir.sources.diffview")
+        if ok_diffview then
+          for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+            if diffview.matches(vim.api.nvim_win_get_buf(win)) then
+              diffview.refresh(0)
+              break
+            end
           end
         end
       end, 50)
@@ -506,8 +572,33 @@ function M._on_file_select(tabpage)
   hooks.on_file_changed(id)
 end
 
+---Enter the diffview view on `tabpage` (default: the current tab), keying the
+---store to its repository and drawing its panes' marks. Re-entering an
+---already entered tab only redraws, so a pane switch does not reload the
+---store on every file change.
+---@param tabpage? number
+function M._check_diffview(tabpage)
+  local ok, diffview = pcall(require, "revoir.sources.diffview")
+  if not ok then
+    return
+  end
+  ---@type number
+  local id = tabpage or vim.api.nvim_get_current_tabpage()
+  if prepared_diffview_tabpage == id then
+    diffview.refresh(0)
+    return
+  end
+  local root = diffview.repo_root(nil, id)
+  if not root then
+    return
+  end
+  store.enter(root, { reset = true })
+  prepared_diffview_tabpage = id
+  diffview.refresh(0)
+end
+
 ---Discard every comment for the current branch without sending. The review
----surface stays open; `:Revoir close` also closes a codediff tab.
+---surface stays open; `:Revoir close` also closes a codediff or diffview tab.
 function M.clear()
   local ok, sources = pcall(require, "revoir.sources")
   local source = ok and sources.resolve() or nil
@@ -541,6 +632,12 @@ function M.close()
   if codediff.matches(bufnr) then
     prepared_tabpage = nil
     hooks.on_session_closed()
+    pcall(vim.cmd, "tabclose")
+    return
+  end
+  local ok_diffview, diffview = pcall(require, "revoir.sources.diffview")
+  if ok_diffview and diffview.matches(bufnr) then
+    prepared_diffview_tabpage = nil
     pcall(vim.cmd, "tabclose")
   end
 end

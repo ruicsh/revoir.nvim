@@ -310,11 +310,14 @@ function M.refresh_all()
     end
   end
   local ok_f, fugitive = pcall(require, "revoir.sources.fugitive")
+  local ok_d, diffview = pcall(require, "revoir.sources.diffview")
   local ok_b, buffer = pcall(require, "revoir.sources.buffer")
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_valid(bufnr) and vim.api.nvim_buf_is_loaded(bufnr) then
       if ok_f and fugitive.matches(bufnr) then
         pcall(fugitive.refresh, bufnr)
+      elseif ok_d and diffview.matches(bufnr) then
+        pcall(diffview.refresh, bufnr)
       elseif ok_b and buffer.matches(bufnr) and not vim.bo[bufnr].modified then
         -- A modified buffer's anchors are ahead of its stored lines, so a
         -- redraw would place the boxes on the old line; `attach` waits too.

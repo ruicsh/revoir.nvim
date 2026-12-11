@@ -1,9 +1,9 @@
 ---`:checkhealth revoir` — report the versions and plugin internals revoir reads.
 ---
----revoir leans on codediff's lifecycle and on fugitive's status buffer. When
----either changes shape, the failure surfaces later as a cryptic error on
----`:CodeDiff`, not as "codediff changed its API". This check names the missing
----function instead.
+---revoir leans on codediff's lifecycle, diffview's views, and fugitive's
+---status buffer. When either changes shape, the failure surfaces later as a
+---cryptic error on `:CodeDiff` or `:DiffviewOpen`, not as "the plugin changed
+---its API". This check names the missing function instead.
 local M = {}
 
 local MIN_NVIM = "0.10"
@@ -162,6 +162,46 @@ local function fugitive_check(out)
   end
 end
 
+---diffview functions revoir calls to find the current view and its panes.
+local DIFFVIEW_REQUIRED = {
+  "get_current_view",
+  "tabpage_to_view",
+}
+
+---@param out table
+local function diffview_check(out)
+  out.start("diffview.nvim")
+  local has_core = (pcall(require, "diffview"))
+  local ok, lib = pcall(require, "diffview.lib")
+  if not ok then
+    if has_core then
+      out.error("diffview.nvim is installed but diffview.lib is missing", {
+        "revoir.nvim reads views and panes from that module.",
+        "Update revoir.nvim or pin diffview.nvim to a supported version.",
+      })
+    else
+      out.warn("diffview.nvim not found (optional)", {
+        "Install diffview.nvim to review :DiffviewOpen sessions.",
+      })
+    end
+    return
+  end
+  out.ok("diffview.lib found")
+
+  for _, name in ipairs(DIFFVIEW_REQUIRED) do
+    require_function(out, lib, name, "diffview.lib")
+  end
+
+  local ok_rev, rev = pcall(require, "diffview.vcs.rev")
+  if not ok_rev or type(rev) ~= "table" or type(rev.RevType) ~= "table" then
+    out.warn("diffview.vcs.rev not found; revision scopes fall back to built-in values", {
+      "revoir.nvim reads rev types there to name staged, commit, and conflict scopes.",
+    })
+  else
+    out.ok("diffview.vcs.rev.RevType found")
+  end
+end
+
 ---@param out table
 local function sidekick_check(out)
   if require("revoir.send").has_sink() then
@@ -194,6 +234,7 @@ function M.check(out)
   nvim_check(out)
   git_check(out)
   codediff_check(out)
+  diffview_check(out)
   fugitive_check(out)
   sidekick_check(out)
 end

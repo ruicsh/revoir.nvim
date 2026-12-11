@@ -65,7 +65,14 @@ return function(t)
   package.preload[key], package.loaded[key] = saved_preload, saved_loaded
   assert(checked, ":checkhealth revoir must not raise: " .. tostring(check_err))
 
-  for _, section in ipairs({ "Neovim", "git", "codediff.nvim", "fugitive (vim-fugitive)", "sidekick.nvim (send)" }) do
+  for _, section in ipairs({
+    "Neovim",
+    "git",
+    "codediff.nvim",
+    "diffview.nvim",
+    "fugitive (vim-fugitive)",
+    "sidekick.nvim (send)",
+  }) do
     assert(report.sections[section], "health check reports the " .. section .. " section")
   end
   local named

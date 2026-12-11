@@ -13,6 +13,7 @@ local specs = {
   "marks",
   "send",
   "hooks",
+  "diffview",
   "popup",
   "workspace",
   "notes",
