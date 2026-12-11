@@ -22,7 +22,6 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
     { "folke/sidekick.nvim", optional = true },
   },
   event = "VeryLazy",
-  -- Optional: the old default keymaps. Drop this table to map `:Revoir` yourself.
   keys = {
     { "<localleader>a", "<cmd>Revoir note<cr>", mode = { "n", "x" }, desc = "Add review comment" },
     { "<localleader>A", "<cmd>Revoir file<cr>", desc = "File comment" },
@@ -45,11 +44,11 @@ Semantic versioning (`vX.Y.Z`, release-please changelog). Pin a `version` range 
 
 ## Review surfaces
 
-| Surface                          | Positions from                                     |
-| -------------------------------- | -------------------------------------------------- |
-| codediff diff (both layouts)     | codediff lifecycle: window → side, path → file     |
-| fugitive `:Git` status buffer    | buffer text: `@@` headers and sigils               |
-| any file buffer (`:Revoir note`) | cursor line or selection, anchored through edits   |
+| Surface                          | Positions from                                   |
+| -------------------------------- | ------------------------------------------------ |
+| codediff diff (both layouts)     | codediff lifecycle: window → side, path → file   |
+| fugitive `:Git` status buffer    | buffer text: `@@` headers and sigils             |
+| any file buffer (`:Revoir note`) | cursor line or selection, anchored through edits |
 
 Fugitive hunk comments store the file line and side from the `@@` header; file entries are file-level (line 0); collapsed-hunk comments show a count until expanded. Marks re-derive after every rebuild and on expand/collapse.
 
