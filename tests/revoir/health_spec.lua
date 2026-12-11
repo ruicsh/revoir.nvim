@@ -71,6 +71,7 @@ return function(t)
     "codediff.nvim",
     "diffview.nvim",
     "fugitive (vim-fugitive)",
+    "mini.git",
     "sidekick.nvim (send)",
   }) do
     assert(report.sections[section], "health check reports the " .. section .. " section")

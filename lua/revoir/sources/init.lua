@@ -30,8 +30,9 @@ local M = {}
 ---  adds or edits a line note instead of the diff add key
 
 ---Order matters only when two sources could claim the same buffer. `codediff`
----and `diffview` are tab-scoped and `fugitive` is filetype-scoped, so they
----cannot overlap. `buffer` is last: any normal file in the repository is a
+---and `diffview` are tab-scoped, `fugitive` is filetype-scoped, and `minigit`
+---is name-scoped (`minigit://` buffers), so they cannot overlap. `buffer` is
+---last: any normal file in the repository is a
 ---note surface, but a diff pane or a status buffer must resolve to its own
 ---source first. A diffview local pane shows the real file buffer, so it must
 ---win over `buffer` while its tab is current.
@@ -39,6 +40,7 @@ local modules = {
   "revoir.sources.fugitive",
   "revoir.sources.codediff",
   "revoir.sources.diffview",
+  "revoir.sources.minigit",
   "revoir.sources.buffer",
 }
 

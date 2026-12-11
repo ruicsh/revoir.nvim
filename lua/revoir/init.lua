@@ -125,7 +125,7 @@ local function collect_unknown(tbl, allowed, prefix, out)
   end
 end
 
----Attach revoir to codediff sessions, diffview views, and fugitive status buffers.
+---Attach revoir to codediff sessions, diffview views, fugitive status buffers, and mini.git output buffers.
 ---@param opts? { sidekick?: { tool?: string }, send?: RevoirSendOpts, keys?: RevoirPopupKeysOpt, history?: { max_entries?: number|false, ttl?: number|false|string }, reference?: fun(cb: fun(file: string|nil))|false, silent?: boolean, focus_modified_pane?: boolean } `sidekick.tool` is the sidekick tool that receives sent comments; nil keeps sidekick's current tool. `send.extra` adds to the payload header, and `send.sink` replaces sidekick with a function that receives the markdown. `keys` overrides the comment popup keys. `history` sets how many past comment texts the popup keeps and for how long. `reference` replaces the `vim.ui.select` file picker used by the popup's reference key; it calls `cb` with a repository-relative file path, or nil when cancelled. Set it to `false` to turn the action off. `silent` mutes info and warning messages; errors still show.
 function M.setup(opts)
   -- plugin/revoir.lua calls setup() with no opts after the user's config has
@@ -326,6 +326,7 @@ function M.setup(opts)
           marks.refresh(hooks.current_scope())
         end
         local ok_fugitive, fugitive = pcall(require, "revoir.sources.fugitive")
+        local ok_minigit, minigit = pcall(require, "revoir.sources.minigit")
         -- Only status buffers visible in this tab: a background one would be
         -- wrapped to this tab's width and then corrected on BufWinEnter.
         local seen = {}
@@ -334,6 +335,9 @@ function M.setup(opts)
           if not seen[bufnr] and ok_fugitive and fugitive.matches(bufnr) then
             seen[bufnr] = true
             fugitive.refresh(bufnr)
+          elseif not seen[bufnr] and ok_minigit and minigit.matches(bufnr) then
+            seen[bufnr] = true
+            minigit.refresh(bufnr)
           end
         end
         -- Diffview panes likewise re-wrap to this tab's pane widths, and only
@@ -359,6 +363,10 @@ function M.setup(opts)
       local ok, fugitive = pcall(require, "revoir.sources.fugitive")
       if ok and fugitive.matches(ev.buf) then
         fugitive.refresh(ev.buf)
+      end
+      local ok_mg, minigit = pcall(require, "revoir.sources.minigit")
+      if ok_mg and minigit.matches(ev.buf) then
+        minigit.refresh(ev.buf)
       end
     end,
   })
@@ -396,6 +404,36 @@ function M.setup(opts)
       vim.schedule(function()
         M._attach_fugitive(bufnr)
       end)
+    end,
+  })
+
+  -- mini.git shows each `:Git` command's raw output in its own split buffer
+  -- and reports which command ran on `MiniGitCommandSplit`. A buffer mini.git
+  -- opens without that event (its history helpers) is caught by name on
+  -- entry instead.
+  vim.api.nvim_create_autocmd("User", {
+    group = augroup,
+    pattern = "MiniGitCommandSplit",
+    callback = function(ev)
+      local data = ev.data or {}
+      if data.win_stdout and vim.api.nvim_win_is_valid(data.win_stdout) then
+        local bufnr = vim.api.nvim_win_get_buf(data.win_stdout)
+        vim.schedule(function()
+          M._attach_minigit(bufnr, data)
+        end)
+      end
+    end,
+  })
+
+  vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter" }, {
+    group = augroup,
+    callback = function(ev)
+      local ok, minigit = pcall(require, "revoir.sources.minigit")
+      if ok and minigit.matches(ev.buf) then
+        vim.schedule(function()
+          M._attach_minigit(ev.buf)
+        end)
+      end
     end,
   })
 
@@ -506,6 +544,30 @@ function M._attach_fugitive(bufnr)
   store.enter(fugitive.repo_root(bufnr))
   fugitive.attach(bufnr)
   fugitive.refresh(bufnr)
+end
+
+---Attach revoir to a mini.git output buffer and key the store to its repo.
+---@param bufnr number
+---@param data? { cwd?: string, git_subcommand?: string, git_command?: string[] } event data when the buffer came from `:Git`
+function M._attach_minigit(bufnr, data)
+  local ok, minigit = pcall(require, "revoir.sources.minigit")
+  if not ok or not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
+  if data then
+    minigit._register(bufnr, data)
+  end
+  if not minigit.matches(bufnr) then
+    return
+  end
+  -- The BufEnter fallback reaches here on every entry into the buffer;
+  -- re-entering the store (reload plus HEAD refresh) is only for the first
+  -- attach, as with the prepared diffview guard.
+  if not minigit.is_attached(bufnr) then
+    store.enter(minigit.repo_root(bufnr))
+  end
+  minigit.attach(bufnr)
+  minigit.refresh(bufnr)
 end
 
 ---Attach note tracking to a normal file buffer and key the store to its repo.
@@ -639,6 +701,15 @@ function M.close()
   if ok_diffview and diffview.matches(bufnr) then
     prepared_diffview_tabpage = nil
     pcall(vim.cmd, "tabclose")
+    return
+  end
+  local ok_minigit, minigit = pcall(require, "revoir.sources.minigit")
+  if ok_minigit and minigit.matches(bufnr) then
+    -- mini.git closes the buffer with its window on cleanup; closing here
+    -- hands it that cleanup instead of wiping the buffer under it. A buffer
+    -- that is its tab's only window needs the tab close to go at all.
+    local wins = vim.api.nvim_tabpage_list_wins(vim.api.nvim_win_get_tabpage(0))
+    pcall(vim.cmd, #wins > 1 and "close" or "tabclose")
   end
 end
 

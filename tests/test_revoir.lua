@@ -14,6 +14,7 @@ local specs = {
   "send",
   "hooks",
   "diffview",
+  "minigit",
   "popup",
   "workspace",
   "notes",

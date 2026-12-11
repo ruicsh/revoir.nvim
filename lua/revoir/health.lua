@@ -162,6 +162,24 @@ local function fugitive_check(out)
   end
 end
 
+---@param out table
+local function minigit_check(out)
+  out.start("mini.git")
+  -- mini.git registers the `MiniGit` global on setup and creates `:Git`.
+  -- The source reads only its buffer names and events, never its Lua API,
+  -- so a missing global is the whole diagnosis.
+  if _G.MiniGit == nil then
+    out.warn("mini.git not found (optional)", {
+      "Install mini.nvim (or mini.git) and call require('mini.git').setup() to review :Git output buffers.",
+    })
+    return
+  end
+  out.ok("mini.git found; :Git output buffers are review surfaces")
+  if vim.fn.exists(":Git") ~= 2 then
+    out.warn(":Git command is missing; mini.git output buffers may not be available")
+  end
+end
+
 ---diffview functions revoir calls to find the current view and its panes.
 local DIFFVIEW_REQUIRED = {
   "get_current_view",
@@ -236,6 +254,7 @@ function M.check(out)
   codediff_check(out)
   diffview_check(out)
   fugitive_check(out)
+  minigit_check(out)
   sidekick_check(out)
 end
 

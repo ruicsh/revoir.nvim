@@ -288,6 +288,10 @@ function M.render_fugitive(bufnr, lines, runs, hidden)
   end
 end
 
+---Render pre-derived runs under a neutral name; the mini.git source derives
+---its own runs from raw `:Git` output instead of a fugitive buffer.
+M.render_runs = M.render_fugitive
+
 ---Clear comment marks from every buffer.
 function M.clear_all()
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
@@ -311,6 +315,7 @@ function M.refresh_all()
   end
   local ok_f, fugitive = pcall(require, "revoir.sources.fugitive")
   local ok_d, diffview = pcall(require, "revoir.sources.diffview")
+  local ok_m, minigit = pcall(require, "revoir.sources.minigit")
   local ok_b, buffer = pcall(require, "revoir.sources.buffer")
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_valid(bufnr) and vim.api.nvim_buf_is_loaded(bufnr) then
@@ -318,6 +323,8 @@ function M.refresh_all()
         pcall(fugitive.refresh, bufnr)
       elseif ok_d and diffview.matches(bufnr) then
         pcall(diffview.refresh, bufnr)
+      elseif ok_m and minigit.matches(bufnr) then
+        pcall(minigit.refresh, bufnr)
       elseif ok_b and buffer.matches(bufnr) and not vim.bo[bufnr].modified then
         -- A modified buffer's anchors are ahead of its stored lines, so a
         -- redraw would place the boxes on the old line; `attach` waits too.
