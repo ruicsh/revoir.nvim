@@ -8,8 +8,8 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
 
 - Neovim >= 0.10
 - git
-- [codediff.nvim](https://github.com/esmuellert/codediff.nvim), [diffview.nvim](https://github.com/sindrets/diffview.nvim), [vim-fugitive](https://github.com/tpope/vim-fugitive), and/or [mini.nvim](https://github.com/nvim-mini/mini.nvim) (`mini.git`)
-- [sidekick.nvim](https://github.com/folke/sidekick.nvim) (send only; not needed with a custom `send.sink`)
+- Optional, for diff review surfaces: [codediff.nvim](https://github.com/esmuellert/codediff.nvim), [diffview.nvim](https://github.com/sindrets/diffview.nvim), [vim-fugitive](https://github.com/tpope/vim-fugitive), and/or [mini.nvim](https://github.com/nvim-mini/mini.nvim) (`mini.git`) — none needed for notes on any repository file
+- Optional, for sending: [sidekick.nvim](https://github.com/folke/sidekick.nvim) (only to send without a custom `send.sink`)
 
 ## Install
 

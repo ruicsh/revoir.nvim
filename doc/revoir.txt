@@ -41,8 +41,11 @@ Features:
 
 - Neovim >= 0.10
 - git
-- codediff.nvim, diffview.nvim, vim-fugitive, and/or mini.nvim (mini.git)
-- sidekick.nvim (only for sending; not needed with a custom `send.sink`)
+- Optional, for diff review surfaces: codediff.nvim, diffview.nvim,
+  vim-fugitive, and/or mini.nvim (mini.git) — none needed for notes on any
+  repository file
+- Optional, for sending: sidekick.nvim (only to send without a custom
+  `send.sink`)
 
 No other UI dependency: the comment popup is a plain floating window.
 
