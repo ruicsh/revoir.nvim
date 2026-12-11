@@ -16,7 +16,7 @@ CONTENTS                                                  *revoir-contents*
 1. INTRODUCTION                                      *revoir-introduction*
 
 revoir.nvim is a stripped-down, branch-scoped review layer for
-codediff.nvim, diffview.nvim, and vim-fugitive. Leave inline comments on a diff or note any
+codediff.nvim, diffview.nvim, vim-fugitive, and mini.git. Leave inline comments on a diff or note any
 file in the repository, then send them all to an agent with `:Revoir send`
 (sidekick.nvim by default, or your own `send.sink`).
 
@@ -41,7 +41,7 @@ Features:
 
 - Neovim >= 0.10
 - git
-- codediff.nvim, diffview.nvim, and/or vim-fugitive
+- codediff.nvim, diffview.nvim, vim-fugitive, and/or mini.nvim (mini.git)
 - sidekick.nvim (only for sending; not needed with a custom `send.sink`)
 
 No other UI dependency: the comment popup is a plain floating window.
@@ -61,6 +61,7 @@ Full setup with lazy.nvim: >lua
       { "esmuellert/codediff.nvim", optional = true },
       { "sindrets/diffview.nvim", optional = true },
       { "tpope/vim-fugitive", optional = true },
+      { "nvim-mini/mini.nvim", optional = true },
       { "folke/sidekick.nvim", optional = true },
     },
     event = "VeryLazy",
@@ -124,7 +125,7 @@ Options: >lua
 ================================================================================
 4. REVIEW SURFACES                                      *revoir-surfaces*
 
-Four surfaces are supported, through a source per surface:
+Five surfaces are supported, through a source per surface:
 
 codediff diff (both layouts) ~
   Positions come from the codediff lifecycle: the window tells the side, the
@@ -162,6 +163,19 @@ fugitive `:Git` status buffer ~
   Staged, Unstaged, and Untracked are separate scopes: the same file line
   appears in two sections with different content, so a staged comment and an
   unstaged comment on the same line are two different comments.
+
+mini.git `:Git` output buffers ~
+  Positions come from the buffer text and the command that filled it, reported
+  on the `MiniGitCommandSplit` event or read from the buffer name. A `:Git
+  diff` buffer is a raw unified diff: the `diff --git` line is the file
+  anchor, hunk lines map through their `@@` header, `--cached` is `staged`, a
+  rev pair is `rev:abc1234..def5678`, and a working-tree diff stays unscoped.
+  Patches in `:Git log -p` / `:Git show` buffers are scoped to the
+  `commit:abc1234` header above them. `:Git status` entries, in long and
+  short formats, are file-level comments scoped `staged`, `unstaged`, or
+  `untracked` by section or XY code. These buffers are snapshots taken when
+  the command ran; run the `:Git` command again to refresh one. Other
+  subcommands (blame, branch, ...) are not review surfaces.
 
 any file buffer (`:Revoir note`) ~
   `:Revoir note` adds a note on the cursor line without opening a diff. Select
@@ -238,7 +252,8 @@ In the comment popup, configured through `opts.keys`: >text
 Set a `key` option to `false` to disable that action. The diff buffers stay
 editable: no key the plugin sets shadows a normal Vim editing key. In a
 fugitive status buffer `:Revoir close` clears the comments without closing the
-tab you opened it in.
+tab you opened it in. In a mini.git output buffer it closes that buffer's
+window, which is how mini.git cleans the buffer up.
 
 Comment popup: |<C-s>| (or |<CR>| in normal mode) submits, |<Esc>| or |q|
 cancels. The file is previewed above the input in its own syntax, scrolled to
@@ -290,7 +305,7 @@ Using the first commit
 means a clone, worktree, or moved checkout opens the same store; a repository
 with no commit yet is keyed by its path, and a shallow clone keys by its
 boundary commit. Comments on one branch never show on
-another. A codediff, diffview, and fugitive review of the same branch share
+another. A codediff, diffview, fugitive, and mini.git review of the same branch share
 the store file. Comment-text history lives beside it in `history-<hash>.json`,
 shared by every branch of the repository. On first load after the key changed,
 a store written under an older naming hash (of the root commit or of the
@@ -303,7 +318,10 @@ A comment's identity is `file`, `line`, `side`, and `scope`. `scope` names the
 slice of the repository the comment is about: the working tree (empty),
 `staged`, `unstaged`, or `untracked` in a fugitive status buffer, and
 `staged`, `conflict:2`, `commit:abc1234`, or `rev:abc1234..def5678` in
-codediff and diffview. Comments are isolated by content, not by surface: a staged line
+codediff and diffview. mini.git output buffers use the same names:
+`staged`/`unstaged`/`untracked` in status output, `commit:abc1234` in
+log/show patches, `rev:abc1234..def5678` for a two-rev diff, and unscoped
+for a working-tree diff. Comments are isolated by content, not by surface: a staged line
 commented in a fugitive status buffer and the same index line commented in
 codediff or diffview are one comment, while a working-tree comment and a commit comment on
 the same file line are two. A note from `:Revoir note` is a working-tree
@@ -394,12 +412,12 @@ Run `:checkhealth revoir` after installing or upgrading. It reports:
 
 - the Neovim version (0.10 or newer)
 - whether `git` is on PATH
-- whether codediff.nvim, diffview.nvim, and vim-fugitive are installed
+- whether codediff.nvim, diffview.nvim, vim-fugitive, and mini.git are installed
 - where comments are sent: sidekick.nvim or your configured `send.sink`
 - whether every plugin function revoir calls still exists
 
 revoir reads codediff's lifecycle, diffview's view registry, and fugitive's
-status buffer, so a plugin release can rename an internal function revoir
+status buffer, and only mini.git's buffer names and events, so a plugin release can rename an internal function revoir
 needs. The health check names the missing function and the module that owns
 it, instead of leaving a cryptic error for `:CodeDiff` or `:DiffviewOpen`.
 
