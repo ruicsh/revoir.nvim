@@ -400,7 +400,10 @@ local function write_json(path, value)
   end
   local ok = file:write(vim.fn.json_encode(value))
   file:close()
-  if not ok or not os.rename(tmp, path) then
+  -- vim.uv rename replaces an existing destination; os.rename refuses to on Windows.
+  local renamed = ok and vim.uv.fs_rename(tmp, path)
+  if not ok or not renamed then
+    pcall(vim.uv.fs_unlink, tmp)
     return false
   end
   return true
@@ -455,7 +458,7 @@ local function load_history()
   local new_path = history_path()
   if imported and new_path then
     if write_json(new_path, out) then
-      os.rename(path, path .. ".bak")
+      pcall(vim.uv.fs_rename, path, path .. ".bak")
     end
   end
   return out
@@ -584,7 +587,7 @@ function M.load()
   end
   if imported then
     if persist() then
-      os.rename(path, path .. ".bak")
+      pcall(vim.uv.fs_rename, path, path .. ".bak")
     end
   end
 end

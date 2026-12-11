@@ -111,4 +111,15 @@ return function(t)
   eq(table.concat(store.history(), ","), "third", "max_entries caps the history")
   store.delete(third.id)
   store.setup({})
+
+  -- A later write replaces the existing JSON in place and leaves no temp file
+  -- behind. POSIX rename replaces silently, but rename refuses an existing
+  -- destination on Windows, so the write needs a replace-capable rename.
+  local replaced = store.add("src/a.lua", 23, "replace-me", "new")
+  eq(vim.fn.filereadable(history_file .. ".tmp"), 0, "no temp file is left after a write")
+  local written = assert(io.open(history_file))
+  local entries = vim.fn.json_decode(written:read("*a"))
+  written:close()
+  eq(entries[1].text, "replace-me", "a second write replaces the existing JSON")
+  store.delete(replaced.id)
 end
