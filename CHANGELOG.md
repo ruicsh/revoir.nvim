@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.1](https://github.com/ruicsh/revoir.nvim/compare/v3.1.0...v3.1.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **store:** replace existing JSON on Windows writes ([68e3aa4](https://github.com/ruicsh/revoir.nvim/commit/68e3aa4e95fad37cf89ec95af4bb177bc69f6eb0))
+
 ## [3.1.0](https://github.com/ruicsh/revoir.nvim/compare/v3.0.1...v3.1.0) (2026-12-10)
 
 
