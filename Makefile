@@ -1,7 +1,7 @@
 # revoir.nvim Makefile
 # Branch-scoped review comments for codediff.nvim
 
-.PHONY: test test-file test-fugitive test-codediff test-diffview lint format types check demo help
+.PHONY: test test-file test-fugitive test-codediff test-diffview test-minigit lint format types check demo help
 
 # Where the end-to-end tests find vim-fugitive and codediff.nvim. CI clones them
 # into a temp directory and overrides DEPS_DIR; locally this defaults to
@@ -41,8 +41,8 @@ format:
 types:
 	@emmylua_check lua/ plugin/ -c ./.emmyrc.json --warnings-as-errors
 
-# Run all checks (format, lint, types, tests, fugitive, codediff and diffview end-to-end)
-check: format lint types test test-fugitive test-codediff test-diffview
+# Run all checks (format, lint, types, tests, and every review surface end-to-end)
+check: format lint types test test-fugitive test-codediff test-diffview test-minigit
 
 # End-to-end fugitive test. Skips when vim-fugitive is not installed.
 test-fugitive:
@@ -62,6 +62,12 @@ test-diffview:
 	XDG_DATA_HOME=$$TMP/data nvim --headless -u NONE --noplugin -l tests/test_diffview.lua; \
 	status=$$?; rm -rf $$TMP; exit $$status
 
+# End-to-end mini.git test. Skips when mini.nvim is not installed.
+test-minigit:
+	@TMP=$$(mktemp -d); \
+	XDG_DATA_HOME=$$TMP/data nvim --headless -u NONE --noplugin -l tests/test_minigit.lua; \
+	status=$$?; rm -rf $$TMP; exit $$status
+
 # Re-record assets/demo.gif in your own Neovim config. Needs vhs, opencode and
 # the plugins the tape drives; see demo/demo.tape.
 demo:
@@ -78,10 +84,11 @@ help:
 	@echo "  make test-fugitive     End-to-end fugitive status buffer test"
 	@echo "  make test-codediff     End-to-end codediff review surface test"
 	@echo "  make test-diffview     End-to-end diffview review surface test"
+	@echo "  make test-minigit      End-to-end mini.git review surface test"
 	@echo "  make lint              Run luacheck linter"
 	@echo "  make format            Format code with stylua"
 	@echo "  make types             Type-check Lua with EmmyLua"
-	@echo "  make check             Run format, lint, types, tests, fugitive, codediff"
+	@echo "  make check             Run format, lint, types, tests, and every surface end-to-end"
 	@echo "  make demo              Re-record the README GIF into assets/demo.gif"
 	@echo "  make help              Show this help message"
 	@echo ""

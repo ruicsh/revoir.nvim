@@ -117,6 +117,8 @@ jobs:
           git -C "$RUNNER_TEMP/deps/codediff.nvim" checkout 5e9cbc13c5b542813a43217cb2d8d4cd30854899
           git clone https://github.com/sindrets/diffview.nvim.git "$RUNNER_TEMP/deps/diffview.nvim"
           git -C "$RUNNER_TEMP/deps/diffview.nvim" checkout 4516612fe98ff56ae0415a259ff6361a89419b0a
+          git clone https://github.com/nvim-mini/mini.nvim.git "$RUNNER_TEMP/deps/mini.nvim"
+          git -C "$RUNNER_TEMP/deps/mini.nvim" checkout 76b6d4f51eaa6c0ff9c6ca3e4495076f2cf98316
       - name: Clone the review surfaces (latest, scheduled float)
         if: github.event_name == 'schedule'
         run: |
@@ -124,6 +126,7 @@ jobs:
           git clone --depth 1 https://github.com/tpope/vim-fugitive.git "$RUNNER_TEMP/deps/vim-fugitive"
           git clone --depth 1 https://github.com/esmuellert/codediff.nvim.git "$RUNNER_TEMP/deps/codediff.nvim"
           git clone --depth 1 https://github.com/sindrets/diffview.nvim.git "$RUNNER_TEMP/deps/diffview.nvim"
+          git clone --depth 1 https://github.com/nvim-mini/mini.nvim.git "$RUNNER_TEMP/deps/mini.nvim"
       - name: Install codediff's diff library
         run: |
           nvim --headless -u NONE --noplugin \
@@ -131,5 +134,5 @@ jobs:
             -c "runtime plugin/codediff.lua" \
             -c "CodeDiff install" \
             -c "qa!"
-      - name: Run fugitive, codediff, and diffview tests
-        run: make test-fugitive test-codediff test-diffview DEPS_DIR="$RUNNER_TEMP/deps"
+      - name: Run fugitive, codediff, diffview, and mini.git tests
+        run: make test-fugitive test-codediff test-diffview test-minigit DEPS_DIR="$RUNNER_TEMP/deps"
