@@ -49,7 +49,12 @@ No other UI dependency: the comment popup is a plain floating window.
 ================================================================================
 3. INSTALLATION                                    *revoir-installation*
 
-With lazy.nvim: >lua
+Notes only (no diff plugin, no sidekick; comments go to the clipboard): >lua
+  { "ruicsh/revoir.nvim",
+    keys = { { "<localleader>a", "<cmd>Revoir note<cr>", mode = { "n", "x" }, desc = "Add review comment" } },
+    opts = { send = { sink = function(md, done) vim.fn.setreg("+", md); done(true) end } } }
+<
+Full setup with lazy.nvim: >lua
   {
     "ruicsh/revoir.nvim",
     dependencies = {
@@ -91,6 +96,9 @@ Options: >lua
     -- Mute the "comment added" style messages and warnings. Errors still show,
     -- so a failed send is never silent.
     silent = false,
+    -- codediff sessions take focus to the modified pane on open; false
+    -- leaves the cursor where codediff put it.
+    focus_modified_pane = true,
     -- Past comment texts offered in the popup. Defaults: last 50, kept 30 days.
     -- `max_entries = false` removes the count cap; `ttl = false` keeps entries
     -- forever. `ttl` also accepts "12h", "2w", or a number of seconds.
@@ -153,7 +161,8 @@ any file buffer (`:Revoir note`) ~
   comment. `:Revoir file` adds or edits a
   file-level comment, `:Revoir edit` and `:Revoir delete` act on the note under
   the cursor, `:Revoir list` picks a comment, `:Revoir next` and `:Revoir prev`
-  move between notes, `:Revoir send` sends, `:Revoir close` clears and closes
+  move between notes, `:Revoir send` sends, `:Revoir prune` deletes this
+  repository's stores for deleted branches, `:Revoir close` clears and closes
   the review, and `:Revoir clear` discards without closing.
 
 A source only has to map a buffer to `{ file, line, side, scope }`; the store,
@@ -260,16 +269,20 @@ file references only when sending.
 
 One JSON store per repository and branch, in
 `~/.local/share/nvim/revoir/<hash>-<branch>.json`, where `<hash>` is the
-repository's first commit and `<branch>` is sanitized. Using the first commit
+first 16 hex digits of the sha256 of the repository's first commit and
+`<branch>` is sanitized (a detached HEAD keys to `detached-<short head>`).
+Using the first commit
 means a clone, worktree, or moved checkout opens the same store; a repository
 with no commit yet is keyed by its path, and a shallow clone keys by its
 boundary commit. Comments on one branch never show on
 another. A codediff review and a fugitive status review of the same branch share
 the store file. Comment-text history lives beside it in `history-<hash>.json`,
 shared by every branch of the repository. On first load after the key changed,
-a store keyed by the repository path is imported and renamed `.bak`, so
-comments and history carry over; after upgrading from reviewer.nvim, the old
-`reviewer` directory moves to `revoir` the same way.
+a store written under an older naming hash (of the root commit or of the
+repository path) is imported and renamed `.bak`, so comments and history
+carry over; after upgrading from reviewer.nvim, the old `reviewer` directory
+moves to `revoir` the same way. `:Revoir prune` deletes the current
+repository's stores for branches that no longer exist.
 
 A comment's identity is `file`, `line`, `side`, and `scope`. `scope` names the
 slice of the repository the comment is about: the working tree (empty),
@@ -334,8 +347,9 @@ only mentions it when such a comment is present. Inline diffs never produce one,
 since the original pane is not shown. A bare path
 is a file-level comment. `start-end` is a multi-line comment. A scoped comment
 appends its scope, for example `src/api.ts:12 (staged)`.
-Comment text is flattened to one line. The quoted code is the comment's first
-line, or a range's first 12 lines plus a count of what is left out, and is
+Comment text keeps its line breaks, indented under the item. The quoted code is
+the comment's first line, or a range's first 12 lines plus a count of what is
+left out, and is
 omitted for a file comment and a blank line. After sending, all comments and
 their inline marks are removed.
 

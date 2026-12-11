@@ -13,6 +13,18 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
 
 ## Install
 
+Notes-only minimum — no diff plugin or sidekick needed; comments go to the clipboard:
+
+```lua
+{
+  "ruicsh/revoir.nvim",
+  keys = { { "<localleader>a", "<cmd>Revoir note<cr>", mode = { "n", "x" }, desc = "Add review comment" } },
+  opts = { send = { sink = function(md, done) vim.fn.setreg("+", md); done(true) end } },
+}
+```
+
+Full setup with codediff/fugitive review surfaces and sidekick send:
+
 ```lua
 {
   "ruicsh/revoir.nvim",
@@ -54,7 +66,7 @@ Fugitive hunk comments store the file line and side from the `@@` header; file e
 
 **Scopes.** Staged and unstaged are separate: the same line is two comments. The scope is part of the sent location (`src/api.ts:12 (staged)`), so the agent reads the index, not the working tree. Fugitive uses `staged`, `unstaged`, and `untracked`; codediff revision panes use `staged`, `commit:abc1234`, `rev:abc1234..def5678`, `conflict:2`. Working-tree diffs and notes are unscoped.
 
-**Notes.** `:Revoir note` comments the cursor line in any repository file; `:'<,'>Revoir note` comments a range. Notes are working-tree comments, so a note and a working-tree diff comment on one line are one comment. An extmark follows edits, and `:write` records the new line. A selection overlapping a note edits it and covers both ranges. Notes show in next/prev, the list, and the payload. Other commands: `file`, `edit`, `delete`, `list`, `next`, `prev`, `preview` (choose a subset to send), `send`, `clear` (discard), `close` (clear and close the review tab).
+**Notes.** `:Revoir note` comments the cursor line in any repository file; `:'<,'>Revoir note` comments a range. Notes are working-tree comments, so a note and a working-tree diff comment on one line are one comment. An extmark follows edits, and `:write` records the new line. A selection overlapping a note edits it and covers both ranges. Notes show in next/prev, the list, and the payload. Other commands: `file`, `edit`, `delete`, `list`, `next`, `prev`, `preview` (choose a subset to send), `send`, `prune` (delete this repo's stores for deleted branches), `clear` (discard), `close` (clear and close the review tab).
 
 ## Options
 
@@ -71,6 +83,8 @@ opts = {
   },
   -- Mute messages and warnings. Errors still show, so a failed send is never silent.
   silent = false,
+  -- codediff sessions take focus to the modified pane on open; false leaves it put.
+  focus_modified_pane = true,
   -- Past comment texts for <C-p>/<C-n>. `max_entries = false` removes the cap;
   -- `ttl = false` keeps forever; `ttl` also takes "12h", "2w", or seconds.
   history = { max_entries = 50, ttl = "30d" },
@@ -103,7 +117,7 @@ In visual mode ranges are line-based, so a character-wise selection comments eve
 
 ## Storage
 
-One JSON store per repo and branch: `~/.local/share/nvim/revoir/<hash>-<branch>.json`, where `<hash>` is the first commit (shallow clones key by their boundary) and `<branch>` is sanitized. Clones and worktrees share the store; branches never share comments, but codediff and fugitive reviews of one branch do. `history-<hash>.json` shares history across branches. A store keyed by the old repository path is imported and renamed `.bak`; stores under the older `revue/`/`reviewer/` names move into `revoir/`, newest first, so a newer store is never overwritten.
+One JSON store per repo and branch: `~/.local/share/nvim/revoir/<hash>-<branch>.json`, where `<hash>` is the first 16 hex digits of the sha256 of the first commit (shallow clones key by their boundary) and `<branch>` is sanitized; a detached HEAD keys to `detached-<short head>` instead, so detached states never share a store. Clones and worktrees share the store; branches never share comments, but codediff and fugitive reviews of one branch do. `history-<hash>.json` shares history across branches. Stores under older naming hashes (polynomial hash of the root commit or of the repository path) are imported and renamed `.bak`; stores under the older `revue/`/`reviewer/` names move into `revoir/`, newest first, so a newer store is never overwritten. `:Revoir prune` deletes the current repo's stores for branches that no longer exist.
 
 Identity is `file`, `line`, `side`, `scope`; comments are isolated by content, not surface, so a staged line in fugitive and the same index line in codediff are one. Each comment stores its first line's text and the short HEAD (a range: its last line plus up to 12 quote lines). Before sending, revoir checks the ends and prompts if a line changed; old-side and revision comments carry no excerpt.
 
@@ -135,7 +149,7 @@ Keep changes minimal; add no dependencies.
 
 ```
 
-`~` marks the old side, named in the header only when present; inline diffs never produce it. A bare path is file-level; `start-end` is multi-line; text is one line. Sending removes comments and marks.
+`~` marks the old side, named in the header only when present; inline diffs never produce it. A bare path is file-level; `start-end` is multi-line; comment text keeps its line breaks, indented under the item. Sending removes comments and marks.
 
 `sink` replaces sidekick with that markdown for a clipboard, another agent CLI, or a pane. Call `done(true)` once delivered or `done(false, err)` to keep the comments; an async sink clears them when it finishes. `extra` adds a header paragraph, or as a function replaces it. A sink means sidekick is never loaded.
 
