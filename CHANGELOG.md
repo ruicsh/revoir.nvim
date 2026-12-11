@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.2.0](https://github.com/ruicsh/revoir.nvim/compare/v3.1.1...v3.2.0) (2026-12-11)
+
+
+### Features
+
+* **diffview:** add diffview.nvim review source ([f6d7b06](https://github.com/ruicsh/revoir.nvim/commit/f6d7b0676b1d72831691c3bd51e6694ee29d7b54))
+* **minigit:** add mini.git review source ([f4f263b](https://github.com/ruicsh/revoir.nvim/commit/f4f263bd4c7aa6a1c419bea6a43ba5cc958d1d3c))
+* **send:** preserve multi-line comment text in payload ([7ec3628](https://github.com/ruicsh/revoir.nvim/commit/7ec36282759ce10806b8adaf39b4a07defe551b2))
+* **setup:** retry session setup and validate options ([16334ed](https://github.com/ruicsh/revoir.nvim/commit/16334ed0bd38a381fcf6387ef1060c8fbf970d65))
+* **store:** sha256 store names, detached keys, HEAD cache, prune ([4e23314](https://github.com/ruicsh/revoir.nvim/commit/4e233144c59985c4deda28c358470dcf5fc40077))
+
 ## [3.1.1](https://github.com/ruicsh/revoir.nvim/compare/v3.1.0...v3.1.1) (2026-12-11)
 
 
