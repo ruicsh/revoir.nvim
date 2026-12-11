@@ -36,6 +36,33 @@ return function(t)
   store.load()
   eq(store.count(), 0, "fresh store")
 
+  -- A store file named with the pre-sha256 hash migrates on load: comments
+  -- survive the filename change instead of being orphaned under the old name.
+  local function legacy_hash(s)
+    local h = 0
+    for i = 1, #s do
+      h = ((h * 31) + string.byte(s, i)) % 2147483647
+    end
+    return string.format("%x", h)
+  end
+  local root_commit = t.git("rev-list", "--max-parents=0", "HEAD")[1]
+  local legacy_path = current .. "/" .. legacy_hash(root_commit) .. "-feature-x.json"
+  vim.fn.writefile({
+    vim.fn.json_encode({
+      ["src/a.lua"] = {
+        { id = "c_1_1", file = "src/a.lua", line = 1, side = "new", text = "migrated from legacy hash" },
+      },
+    }),
+  }, legacy_path)
+  store.clear()
+  store.load()
+  eq(store.count(), 1, "a legacy-named store still loads")
+  eq(store.get_all()[1].text, "migrated from legacy hash", "the migrated comment survives")
+  eq(vim.fn.filereadable(legacy_path), 0, "the legacy-named store is renamed away")
+  eq(#vim.fn.glob(current .. "/*-feature-x.json", false, true), 1, "the store now lives under the current name")
+  store.delete(store.get_all()[1].id)
+  eq(store.count(), 0, "migration test leaves an empty store")
+
   store.add("src/a.lua", 3, "line one\nsecond line", "new")
   store.add("src/a.lua", 7, "old impl", "old")
   store.add("src/b.lua", 0, "file note")

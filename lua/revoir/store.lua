@@ -116,6 +116,7 @@ local loaded = false
 local path_cache = nil ---@type string|false|nil
 local repo_root = nil ---@type string|nil git root of the reviewed repository
 local repo_branch = nil ---@type string|nil branch the store is currently keyed to
+local repo_store_key = nil ---@type string|nil branch, or `detached-<short head>` when detached
 
 ---@param args string[]
 ---@return string|nil
@@ -127,15 +128,33 @@ local function git_line(args)
   return out[1]
 end
 
+---Current branch of `root`, or nil when detached (git reports `HEAD`) or on
+---error. A detached HEAD names no branch; the store keys to the commit instead
+---of sharing one `HEAD` store across unrelated detached states.
 ---@param root string
 ---@return string|nil
 local function branch_of(root)
-  return git_line({ "git", "-C", root, "rev-parse", "--abbrev-ref", "HEAD" })
+  local branch = git_line({ "git", "-C", root, "rev-parse", "--abbrev-ref", "HEAD" })
+  if not branch or branch == "" or branch == "HEAD" then
+    return nil
+  end
+  return branch
 end
 
+---Store filename hash: truncated sha256 of the identity key, so two
+---repositories cannot collide into one store the way a short polynomial hash
+---eventually would.
 ---@param str string
 ---@return string
 local function hash(str)
+  return vim.fn.sha256(str):sub(1, 16)
+end
+
+---The pre-sha256 filename hash, kept only to find and migrate stores written
+---under it. Never used for new files.
+---@param str string
+---@return string
+local function legacy_hash(str)
   local h = 0
   for i = 1, #str do
     h = ((h * 31) + string.byte(str, i)) % 2147483647
@@ -172,6 +191,95 @@ local function project_id(root)
   return id
 end
 
+---Short HEADs already looked up this session, keyed by repository root.
+---`M.head` runs on every comment added; without the cache each one forks git.
+---A cached value is trusted only while the on-disk HEAD stamp is unchanged
+---(see `head_stamp`), so a commit made outside Neovim is still picked up.
+---@type table<string, { head: string|false, stamp: string }>
+local head_cache = {}
+
+---Identity of the commit HEAD names, read from `.git` without forking git:
+---the HEAD file content plus the mtime of the ref it points at (and of
+---`packed-refs`, for packed branches). A commit rewrites the loose ref (or
+---HEAD itself when detached), a checkout rewrites HEAD — both change the
+---stamp. Nil when the layout is not readable, in which case callers do not
+---cache.
+---@param root string
+---@return string|nil
+local function head_stamp(root)
+  local dir = root .. "/.git"
+  local dotgit_stat = vim.uv.fs_stat(dir)
+  if not dotgit_stat then
+    return nil
+  end
+  if dotgit_stat.type == "file" then
+    -- A worktree or submodule: `.git` is a file naming the real git dir.
+    local dotgit = io.open(dir, "r")
+    if not dotgit then
+      return nil
+    end
+    local line = dotgit:read("*l")
+    dotgit:close()
+    local target = line and line:match("^gitdir:%s*(.+)$")
+    if not target then
+      return nil
+    end
+    local absolute = target:sub(1, 1) == "/" or target:match("^%a:[/\\]") ~= nil
+    dir = absolute and target or (root .. "/" .. target)
+  end
+  local head_file = io.open(dir .. "/HEAD", "r")
+  if not head_file then
+    return nil
+  end
+  local head_ref = head_file:read("*l") or ""
+  head_file:close()
+  local parts = { head_ref }
+  local ref = head_ref:match("^ref:%s*(.+)$")
+  if ref then
+    local function stamp_of(path)
+      local stat = vim.uv.fs_stat(path)
+      return stat and (stat.mtime.sec .. ":" .. stat.mtime.nsec) or "-"
+    end
+    parts[#parts + 1] = stamp_of(dir .. "/" .. ref)
+    parts[#parts + 1] = stamp_of(dir .. "/packed-refs")
+  end
+  return table.concat(parts, "|")
+end
+
+---@param root string
+---@return string|nil
+local function head_of(root)
+  local stamp = head_stamp(root)
+  local cached = stamp and head_cache[root]
+  if cached and cached.stamp == stamp then
+    return cached.head or nil
+  end
+  local head = git_line({ "git", "-C", root, "rev-parse", "--short", "HEAD" })
+  if stamp then
+    head_cache[root] = { head = head or false, stamp = stamp }
+  end
+  return head
+end
+
+---Forget cached HEADs. The next lookup re-reads git.
+function M.invalidate_git_cache()
+  head_cache = {}
+end
+
+---Store key segment for `branch`: the branch itself, or `detached-<short
+---head>` when detached, so two detached states never share a store. Nil when
+---there is no branch and no HEAD to name (a repository with no commits).
+---@param root string
+---@param branch string|nil
+---@return string|nil
+local function store_branch(root, branch)
+  if branch then
+    return branch
+  end
+  local head = head_of(root)
+  return head and ("detached-" .. head) or nil
+end
+
 ---Point the store at the reviewed repository. The codediff session knows its
 ---git root even when Neovim's cwd is elsewhere; without this the store would
 ---key off the cwd's repository and comments would not reload there.
@@ -181,11 +289,13 @@ end
 function M.set_repo(root)
   root = root and strip_trailing(root) or nil
   local branch = root and branch_of(root) or nil
-  if root == repo_root and branch == repo_branch then
+  local key = root and store_branch(root, branch) or nil
+  if root == repo_root and key == repo_store_key then
     return
   end
   repo_root = root
   repo_branch = branch
+  repo_store_key = key
   path_cache = nil
   loaded = false
   M.comments = {}
@@ -193,6 +303,7 @@ function M.set_repo(root)
   -- A rebased root or a new first commit changes the identity; drop the cache
   -- so the next lookup re-derives it instead of keeping a stale one.
   project_ids = {}
+  head_cache = {}
 end
 
 ---Repository root the store is keyed to, resolved from the cwd when the caller
@@ -222,6 +333,10 @@ function M.enter(root, opts)
   if opts.keep_review and M.count() > 0 and M.root() ~= root then
     return false
   end
+  -- Re-entering a surface is the natural refresh point for HEAD: a commit
+  -- made through fugitive or codediff since the last entry must not leave
+  -- new comments stamped with the old short HEAD.
+  head_cache = {}
   M.set_repo(root)
   M.load()
   return true
@@ -235,7 +350,7 @@ function M.head()
   if not root then
     return nil
   end
-  return git_line({ "git", "-C", root, "rev-parse", "--short", "HEAD" })
+  return head_of(root)
 end
 
 ---Branch the store is keyed to, or the current branch of the resolved root.
@@ -308,22 +423,27 @@ local function root_of()
 end
 
 ---Repository root and branch the store is keyed to, resolving the cwd when the
----caller never set one.
+---caller never set one. The third value is the filename key segment: the
+---branch, or `detached-<short head>` when detached.
 ---@return string|nil root
 ---@return string|nil branch
+---@return string|nil key
 local function identity()
   local root = root_of()
   if not root then
     return nil
   end
-  local branch = repo_branch
-  if root ~= repo_root then
+  local branch, key
+  if root == repo_root then
+    branch, key = repo_branch, repo_store_key
+  else
     branch = branch_of(root)
+    key = store_branch(root, branch)
   end
-  if not branch or branch == "" then
+  if not key then
     return nil
   end
-  return root, branch
+  return root, branch, key
 end
 
 ---@param key string the value the filename hashes: project id or legacy path
@@ -334,35 +454,40 @@ local function store_file(key, branch)
   return string.format("%s/%s-%s.json", data_dir, hash(key), safe_branch)
 end
 
+---@param key string
+---@param branch string
+---@return string
+local function legacy_store_file(key, branch)
+  local safe_branch = branch:gsub("[^%w%-_]", "_")
+  return string.format("%s/%s-%s.json", data_dir, legacy_hash(key), safe_branch)
+end
+
 ---One store per (repository, branch): comments never leak across branches.
 ---@return string|nil
 local function storage_path()
   if path_cache ~= nil then
     return path_cache or nil
   end
-  local root, branch = identity()
-  if not root then
-    path_cache = false
-    return nil
-  end
-  if not branch then
+  local root, _, key = identity()
+  if not root or not key then
     path_cache = false
     return nil
   end
   pcall(vim.fn.mkdir, data_dir, "p")
-  path_cache = store_file(project_id(root), branch)
+  path_cache = store_file(project_id(root), key)
   return path_cache
 end
 
----Store file keyed by the repository path, as written before identity moved to
----the root commit. Imported once on load so an upgrade keeps comments.
----@return string|nil
-local function legacy_storage_path()
-  local root, branch = identity()
-  if not root or not branch then
-    return nil
+---Store files written under older naming hashes: first the polynomial hash of
+---the root commit, then of the repository path (the era before identity moved
+---to the root commit). Imported once on load so an upgrade keeps comments.
+---@return string[]
+local function legacy_storage_paths()
+  local root, _, key = identity()
+  if not root or not key then
+    return {}
   end
-  return store_file(root, branch)
+  return { legacy_store_file(project_id(root), key), legacy_store_file(root, key) }
 end
 
 ---Path of the repository-wide history of comment texts. It is not keyed by
@@ -377,14 +502,17 @@ local function history_path()
   return string.format("%s/history-%s.json", data_dir, hash(project_id(root)))
 end
 
----Repository-wide history under the old path key, read once on upgrade.
----@return string|nil
-local function legacy_history_path()
+---Repository-wide history under older naming hashes, read once on upgrade.
+---@return string[]
+local function legacy_history_paths()
   local root = root_of()
   if not root then
-    return nil
+    return {}
   end
-  return string.format("%s/history-%s.json", data_dir, hash(root))
+  return {
+    string.format("%s/history-%s.json", data_dir, legacy_hash(project_id(root))),
+    string.format("%s/history-%s.json", data_dir, legacy_hash(root)),
+  }
 end
 
 ---@param path string
@@ -428,9 +556,11 @@ local function load_history()
   end
   local imported = false
   if vim.fn.filereadable(path) == 0 then
-    local legacy = legacy_history_path()
-    if legacy and vim.fn.filereadable(legacy) == 1 then
-      path, imported = legacy, true
+    for _, legacy in ipairs(legacy_history_paths()) do
+      if vim.fn.filereadable(legacy) == 1 then
+        path, imported = legacy, true
+        break
+      end
     end
   end
   if vim.fn.filereadable(path) == 0 then
@@ -553,9 +683,11 @@ function M.load()
   end
   local imported = false
   if vim.fn.filereadable(path) == 0 then
-    local legacy = legacy_storage_path()
-    if legacy and vim.fn.filereadable(legacy) == 1 then
-      path, imported = legacy, true
+    for _, legacy in ipairs(legacy_storage_paths()) do
+      if vim.fn.filereadable(legacy) == 1 then
+        path, imported = legacy, true
+        break
+      end
     end
   end
   if vim.fn.filereadable(path) == 0 then
@@ -814,6 +946,45 @@ function M.count()
     count = count + #list
   end
   return count
+end
+
+---Remove this repository's store files for branches that no longer exist
+---(deleted or renamed), and detached stores whose commit is gone. Stores of
+---other repositories and of live branches are never touched: the filename
+---hash identifies the repository, and only hashes naming this one are
+---considered. The current store is always kept.
+---@return number removed
+function M.prune()
+  local root, _, key = identity()
+  if not root then
+    return 0
+  end
+  local branches = {}
+  local out = vim.fn.systemlist({ "git", "-C", root, "for-each-ref", "--format=%(refname:short)", "refs/heads" })
+  if vim.v.shell_error ~= 0 then
+    return 0
+  end
+  for _, branch in ipairs(out) do
+    branches[branch] = true
+  end
+  local project = project_id(root)
+  local prefixes = { hash(project), legacy_hash(project), legacy_hash(root) }
+  local removed = 0
+  for _, prefix in ipairs(prefixes) do
+    for _, path in ipairs(vim.fn.glob(string.format("%s/%s-*.json", data_dir, prefix), false, true)) do
+      local branch = vim.fn.fnamemodify(path, ":t"):match("^" .. vim.pesc(prefix) .. "%-(.*)%.json$")
+      if branch and branch ~= key and not branches[branch] then
+        -- A detached store names a commit; keep it while the commit resolves.
+        local short = branch:match("^detached%-(%x+)$")
+        local keep = short ~= nil
+          and git_line({ "git", "-C", root, "rev-parse", "--verify", "--quiet", short .. "^{commit}" }) ~= nil
+        if not keep and vim.fn.delete(path) == 0 then
+          removed = removed + 1
+        end
+      end
+    end
+  end
+  return removed
 end
 
 ---Clear all stored comments, removing the store file.
