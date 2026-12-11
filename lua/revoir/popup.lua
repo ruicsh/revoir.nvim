@@ -1,5 +1,6 @@
 local reference = require("revoir.reference")
 local hooks = require("revoir.hooks")
+local notify = require("revoir.notify").notify
 
 local M = {}
 
@@ -65,6 +66,16 @@ end
 function M.setup(opts)
   config = vim.deepcopy(defaults)
   if opts then
+    local unknown = {}
+    for key in pairs(opts) do
+      if defaults[key] == nil then
+        table.insert(unknown, tostring(key))
+      end
+    end
+    if #unknown > 0 then
+      table.sort(unknown)
+      notify("Unknown revoir popup key(s): " .. table.concat(unknown, ", "), vim.log.levels.WARN)
+    end
     for key in pairs(defaults) do
       if opts[key] ~= nil then
         config[key] = opts[key]

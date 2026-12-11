@@ -18,8 +18,110 @@ local resize_timer
 ---@type number|nil
 local prepared_tabpage
 
+---Session checks used to fire on a fixed 100ms timer and hope codediff had
+---finished building its panes; on a slow session they simply missed, leaving
+---no marks and no message. Checks now retry every 50ms (bounded) until the
+---session's panes exist, and warn once if the lifecycle API has changed shape
+---— the failure `:checkhealth revoir` exists to name, surfaced at runtime
+---instead of swallowed by `pcall`.
+local session_retry_delay = 50
+local session_retry_attempts = 20
+local shape_warned = false
+
+---@param msg string
+local function warn_shape(msg)
+  if shape_warned then
+    return
+  end
+  shape_warned = true
+  notify.notify(msg, vim.log.levels.WARN)
+end
+
+---State of the codediff session on `tabpage`: `ready` when its panes exist,
+---`retry` while they are still building, `absent` when there is no session
+---(or no codediff at all) to wait for.
+---@param tabpage number
+---@return "ready"|"retry"|"absent"
+local function session_state(tabpage)
+  local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
+  if not ok or type(lifecycle) ~= "table" then
+    return "absent"
+  end
+  if type(lifecycle.get_session) ~= "function" then
+    warn_shape("codediff.ui.lifecycle.get_session() is missing (API changed); see :checkhealth revoir")
+    return "absent"
+  end
+  local ok_session, session = pcall(lifecycle.get_session, tabpage)
+  if not ok_session or not session then
+    return "absent"
+  end
+  for _, name in ipairs({ "get_buffers", "get_paths", "get_windows", "get_git_context" }) do
+    if type(lifecycle[name]) ~= "function" then
+      warn_shape(string.format("codediff.ui.lifecycle.%s() is missing (API changed); see :checkhealth revoir", name))
+      return "absent"
+    end
+  end
+  local ok_buffers, orig_buf, mod_buf = pcall(lifecycle.get_buffers, tabpage)
+  if
+    ok_buffers
+    and ((orig_buf and vim.api.nvim_buf_is_valid(orig_buf)) or (mod_buf and vim.api.nvim_buf_is_valid(mod_buf)))
+  then
+    return "ready"
+  end
+  return "retry"
+end
+
+---Run `run` once the session on `tabpage` is ready, retrying while its panes
+---build. On budget expiry runs once anyway (best effort) after warning, so a
+---session that never materializes degrades visibly instead of silently.
+---@param tabpage number
+---@param run fun()
+local function run_when_session_ready(tabpage, run)
+  local attempt = 0
+  local function try()
+    local state = session_state(tabpage)
+    if state == "ready" then
+      shape_warned = false
+      run()
+      return
+    end
+    if state == "absent" then
+      return
+    end
+    if attempt >= session_retry_attempts then
+      warn_shape("codediff session found, but its panes never became ready; see :checkhealth revoir")
+      run()
+      return
+    end
+    attempt = attempt + 1
+    vim.defer_fn(function()
+      if vim.api.nvim_tabpage_is_valid(tabpage) then
+        try()
+      end
+    end, session_retry_delay)
+  end
+  try()
+end
+
+---Collect names in `tbl` that `allowed` does not list, dotted with `prefix`,
+---so a typo'd option warns by name instead of being silently ignored.
+---@param tbl any
+---@param allowed table<string, boolean>
+---@param prefix string
+---@param out string[]
+local function collect_unknown(tbl, allowed, prefix, out)
+  if type(tbl) ~= "table" then
+    return
+  end
+  for key in pairs(tbl) do
+    if not allowed[key] then
+      table.insert(out, prefix .. tostring(key))
+    end
+  end
+end
+
 ---Attach revoir to codediff sessions and fugitive status buffers.
----@param opts? { sidekick?: { tool?: string }, send?: RevoirSendOpts, keys?: RevoirPopupKeysOpt, history?: { max_entries?: number|false, ttl?: number|false|string }, reference?: fun(cb: fun(file: string|nil))|false, silent?: boolean } `sidekick.tool` is the sidekick tool that receives sent comments; nil keeps sidekick's current tool. `send.extra` adds to the payload header, and `send.sink` replaces sidekick with a function that receives the markdown. `keys` overrides the comment popup keys. `history` sets how many past comment texts the popup keeps and for how long. `reference` replaces the `vim.ui.select` file picker used by the popup's reference key; it calls `cb` with a repository-relative file path, or nil when cancelled. Set it to `false` to turn the action off. `silent` mutes info and warning messages; errors still show.
+---@param opts? { sidekick?: { tool?: string }, send?: RevoirSendOpts, keys?: RevoirPopupKeysOpt, history?: { max_entries?: number|false, ttl?: number|false|string }, reference?: fun(cb: fun(file: string|nil))|false, silent?: boolean, focus_modified_pane?: boolean } `sidekick.tool` is the sidekick tool that receives sent comments; nil keeps sidekick's current tool. `send.extra` adds to the payload header, and `send.sink` replaces sidekick with a function that receives the markdown. `keys` overrides the comment popup keys. `history` sets how many past comment texts the popup keeps and for how long. `reference` replaces the `vim.ui.select` file picker used by the popup's reference key; it calls `cb` with a repository-relative file path, or nil when cancelled. Set it to `false` to turn the action off. `silent` mutes info and warning messages; errors still show.
 function M.setup(opts)
   -- plugin/revoir.lua calls setup() with no opts after the user's config has
   -- already called setup(opts); skip it so the user's config is not reset.
@@ -28,6 +130,34 @@ function M.setup(opts)
   end
 
   notify.setup(opts)
+
+  if opts then
+    local unknown = {}
+    collect_unknown(opts, {
+      sidekick = true,
+      send = true,
+      keys = true,
+      history = true,
+      reference = true,
+      silent = true,
+      focus_modified_pane = true,
+    }, "", unknown)
+    collect_unknown(opts.sidekick, { tool = true }, "sidekick.", unknown)
+    collect_unknown(opts.send, { extra = true, sink = true }, "send.", unknown)
+    collect_unknown(opts.history, { max_entries = true, ttl = true }, "history.", unknown)
+    table.sort(unknown)
+    if #unknown > 0 then
+      notify.notify("Unknown revoir option(s): " .. table.concat(unknown, ", "), vim.log.levels.WARN)
+    end
+    if opts.focus_modified_pane ~= nil and type(opts.focus_modified_pane) ~= "boolean" then
+      notify.notify(
+        string.format("revoir option focus_modified_pane must be a boolean, got %s", type(opts.focus_modified_pane)),
+        vim.log.levels.WARN
+      )
+    end
+  end
+
+  hooks.setup({ focus_modified_pane = opts and opts.focus_modified_pane })
   send.setup({
     tool = opts and opts.sidekick and opts.sidekick.tool,
     extra = opts and opts.send and opts.send.extra,
@@ -52,7 +182,10 @@ function M.setup(opts)
     group = augroup,
     pattern = "CodeDiffOpen",
     callback = function()
-      vim.defer_fn(M._check_session, 100)
+      local tabpage = vim.api.nvim_get_current_tabpage()
+      run_when_session_ready(tabpage, function()
+        M._check_session(tabpage)
+      end)
     end,
   })
 
@@ -60,21 +193,26 @@ function M.setup(opts)
     group = augroup,
     pattern = "CodeDiffFileSelect",
     callback = function()
-      vim.defer_fn(M._on_file_select, 100)
+      local tabpage = vim.api.nvim_get_current_tabpage()
+      run_when_session_ready(tabpage, function()
+        M._on_file_select(tabpage)
+      end)
     end,
   })
 
   vim.api.nvim_create_autocmd("TabEnter", {
     group = augroup,
     callback = function()
-      vim.defer_fn(M._check_session, 100)
+      local tabpage = vim.api.nvim_get_current_tabpage()
+      run_when_session_ready(tabpage, function()
+        M._check_session(tabpage)
+      end)
     end,
   })
 
-  -- The deferred checks above can run before codediff finishes building or
-  -- swapping its panes. Entering a session pane retries the check, but only
-  -- until the session is prepared: a pane switch must not redo it.
-  -- Guarded to codediff tabs so it does not schedule work for every buffer.
+  -- Entering a session pane before it is prepared retries the check, but
+  -- only until the session is prepared: a pane switch must not redo it. The
+  -- runner stops silently on tabs with no session.
   vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter" }, {
     group = augroup,
     callback = function()
@@ -82,11 +220,11 @@ function M.setup(opts)
       if prepared_tabpage == tabpage then
         return
       end
-      local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
-      if not ok or not lifecycle.get_session(tabpage) then
-        return
-      end
-      vim.schedule(M._check_session)
+      vim.schedule(function()
+        run_when_session_ready(tabpage, function()
+          M._check_session(tabpage)
+        end)
+      end)
     end,
   })
 
@@ -94,7 +232,12 @@ function M.setup(opts)
     group = augroup,
     pattern = "CodeDiffVirtualFileLoaded",
     callback = function()
-      vim.schedule(M._check_session)
+      local tabpage = vim.api.nvim_get_current_tabpage()
+      vim.schedule(function()
+        run_when_session_ready(tabpage, function()
+          M._check_session(tabpage)
+        end)
+      end)
     end,
   })
 
@@ -102,6 +245,7 @@ function M.setup(opts)
     group = augroup,
     callback = function()
       prepared_tabpage = nil
+      shape_warned = false
       hooks.on_tab_closed()
     end,
   })
@@ -199,7 +343,20 @@ function M.setup(opts)
     complete = function(arglead)
       return vim.tbl_filter(function(name)
         return name:find("^" .. vim.pesc(arglead)) ~= nil
-      end, { "note", "file", "edit", "delete", "list", "next", "prev", "preview", "send", "close", "clear" })
+      end, {
+        "note",
+        "file",
+        "edit",
+        "delete",
+        "list",
+        "next",
+        "prev",
+        "preview",
+        "send",
+        "prune",
+        "close",
+        "clear",
+      })
     end,
   })
 
@@ -238,6 +395,14 @@ local subcommands = {
   send = function()
     send.to_sidekick()
   end,
+  prune = function()
+    local removed = store.prune()
+    if removed > 0 then
+      notify.notify(string.format("Pruned %d stale revoir store(s)", removed), vim.log.levels.INFO)
+    else
+      notify.notify("No stale revoir stores to prune", vim.log.levels.INFO)
+    end
+  end,
   close = function()
     M.close()
   end,
@@ -258,7 +423,7 @@ function M._command(fargs, range)
   end
   notify.notify(
     string.format(
-      "Unknown :Revoir subcommand %q; use :Revoir note, file, edit, delete, list, next, prev, preview, send, close, or clear",
+      "Unknown :Revoir subcommand %q; use :Revoir note, file, edit, delete, list, next, prev, preview, send, prune, close, or clear",
       fargs[1] or ""
     ),
     vim.log.levels.WARN
@@ -304,37 +469,41 @@ function M._attach_buffer(bufnr)
   source.attach(bufnr)
 end
 
----Enter the codediff session in the current tab, keying the store to its repo
----and preparing its panes.
-function M._check_session()
+---Enter the codediff session on `tabpage` (default: the current tab), keying
+---the store to its repo and preparing its panes.
+---@param tabpage? number
+function M._check_session(tabpage)
   local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
   if not ok then
     return
   end
-  local tabpage = vim.api.nvim_get_current_tabpage()
-  if not lifecycle.get_session(tabpage) then
+  ---@type number
+  local id = tabpage or vim.api.nvim_get_current_tabpage()
+  if not lifecycle.get_session(id) then
     return
   end
-  local git_ctx = lifecycle.get_git_context(tabpage)
+  local git_ctx = lifecycle.get_git_context(id)
   store.enter(git_ctx and git_ctx.git_root, { reset = true })
-  hooks.on_session_created(tabpage)
-  prepared_tabpage = tabpage
+  hooks.on_session_created(id)
+  prepared_tabpage = id
 end
 
 ---Handle codediff switching files: re-key the store and refresh marks for
 ---the new file.
-function M._on_file_select()
+---@param tabpage? number
+function M._on_file_select(tabpage)
   local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
   if not ok then
     return
   end
-  local tabpage = vim.api.nvim_get_current_tabpage()
-  if not lifecycle.get_session(tabpage) then
+  ---@type number
+  local id = tabpage or vim.api.nvim_get_current_tabpage()
+  if not lifecycle.get_session(id) then
     return
   end
-  local git_ctx = lifecycle.get_git_context(tabpage)
+  local git_ctx = lifecycle.get_git_context(id)
   store.enter(git_ctx and git_ctx.git_root, { reset = true })
-  hooks.on_file_changed(tabpage)
+  hooks.on_file_changed(id)
 end
 
 ---Discard every comment for the current branch without sending. The review

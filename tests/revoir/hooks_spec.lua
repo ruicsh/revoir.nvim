@@ -177,6 +177,83 @@ return function(t)
   package.loaded["codediff.ui.explorer.tree"] = nil
   vim.notify = orig_notify
 
+  -- Focusing the modified pane on session create is opt-out: with
+  -- `focus_modified_pane = false` the cursor stays where the user put it.
+  scoped(function()
+    local tabpage = vim.api.nvim_get_current_tabpage()
+    local base_session = hk.get_session
+    hk.get_session = function()
+      return { modified_win = cur_win }
+    end
+    local orig_defer = vim.defer_fn
+    local timers = {}
+    vim.defer_fn = function(fn, _ms)
+      table.insert(timers, fn)
+      return { stop = function() end, close = function() end }
+    end
+    local function run_timers()
+      local pending = timers
+      timers = {}
+      for _, fn in ipairs(pending) do
+        fn()
+      end
+    end
+
+    vim.cmd("vsplit")
+    local split_win = vim.api.nvim_get_current_win()
+    hooks.setup({ focus_modified_pane = false })
+    hooks.on_session_created(tabpage)
+    run_timers()
+    eq(vim.api.nvim_get_current_win(), split_win, "focus_modified_pane = false keeps the cursor put")
+
+    hooks.on_session_closed()
+    hooks.setup({})
+    hooks.on_session_created(tabpage)
+    run_timers()
+    eq(vim.api.nvim_get_current_win(), cur_win, "the modified pane takes focus by default")
+
+    vim.defer_fn = orig_defer
+    hk.get_session = base_session
+    vim.api.nvim_set_current_win(split_win)
+    vim.cmd("close")
+  end)
+
+  -- Focus waits for the modified pane to exist instead of giving up after one
+  -- fixed delay: a session whose pane appears late still receives focus.
+  scoped(function()
+    local tabpage = vim.api.nvim_get_current_tabpage()
+    local base_session = hk.get_session
+    local pane_ready = false
+    hk.get_session = function()
+      return { modified_win = pane_ready and cur_win or nil }
+    end
+    local orig_defer = vim.defer_fn
+    local timers = {}
+    vim.defer_fn = function(fn, _ms)
+      table.insert(timers, fn)
+      return { stop = function() end, close = function() end }
+    end
+    vim.cmd("vsplit")
+    local split_win = vim.api.nvim_get_current_win()
+    hooks.on_session_closed()
+    hooks.setup({})
+    hooks.on_session_created(tabpage)
+    local runs = 0
+    while #timers > 0 and runs < 30 do
+      local fn = table.remove(timers, 1)
+      runs = runs + 1
+      fn()
+      if runs == 2 then
+        pane_ready = true
+      end
+    end
+    eq(vim.api.nvim_get_current_win(), cur_win, "focus retries until the modified pane exists")
+    vim.defer_fn = orig_defer
+    hk.get_session = base_session
+    vim.api.nvim_set_current_win(split_win)
+    vim.cmd("close")
+  end)
+
   -- A history entry diffs a commit against its parent, but the comment is about
   -- the commit: the scope names one revision the agent can `git show`.
   local base_session = hk.get_session

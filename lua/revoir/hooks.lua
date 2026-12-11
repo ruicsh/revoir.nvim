@@ -9,6 +9,71 @@ local buf_augroup = nil
 ---@type table<number, boolean> tabpages whose modified pane was already focused once
 local focused = {}
 
+---Take focus to the modified pane when a session is created. On by default;
+---`focus_modified_pane = false` leaves the cursor where codediff put it.
+local focus_modified_pane = true
+
+---@param opts? { focus_modified_pane?: boolean }
+function M.setup(opts)
+  focus_modified_pane = not (opts and opts.focus_modified_pane == false)
+end
+
+---How long session setup waits for codediff's panes to exist, checking every
+---50ms: a fixed one-shot delay either fires before a slow session builds its
+---panes (marks and focus silently lost) or wastes the same wait on a fast one.
+local retry_delay = 50
+local retry_attempts = 20
+
+---True when the session on `tabpage` has a real buffer to draw into.
+---@param lifecycle table
+---@param tabpage number
+---@return boolean
+local function buffers_ready(lifecycle, tabpage)
+  if type(lifecycle.get_buffers) ~= "function" then
+    return false
+  end
+  local ok, orig_buf, mod_buf = pcall(lifecycle.get_buffers, tabpage)
+  return ok and ((orig_buf and vim.api.nvim_buf_is_valid(orig_buf)) or (mod_buf and vim.api.nvim_buf_is_valid(mod_buf)))
+end
+
+---Run `run` once `ready` holds, after an initial `delay` settle and then
+---bounded retries. Runs anyway when the budget expires, so a session that
+---never becomes ready degrades to the old one-shot behavior, not silence.
+---@param tabpage number
+---@param delay number
+---@param ready fun(): boolean
+---@param run fun()
+local function when_ready(tabpage, delay, ready, run)
+  local attempt = 0
+  local function try()
+    if ready() or attempt >= retry_attempts then
+      run()
+      return
+    end
+    attempt = attempt + 1
+    vim.defer_fn(function()
+      if vim.api.nvim_tabpage_is_valid(tabpage) then
+        try()
+      end
+    end, retry_delay)
+  end
+  vim.defer_fn(try, delay)
+end
+
+---Refresh both panes' marks once they exist.
+---@param lifecycle table
+---@param tabpage number
+---@param delay number
+local function schedule_refresh(lifecycle, tabpage, delay)
+  when_ready(tabpage, delay, function()
+    return buffers_ready(lifecycle, tabpage)
+  end, function()
+    if current_tabpage == tabpage then
+      marks.refresh(M.scope_for(tabpage))
+    end
+  end)
+end
+
 ---Normalize a codediff path value to a plain string. codediff returns a Path
 ---table ({ relative, absolute }); older versions return strings.
 ---@param path string|table|nil
@@ -357,17 +422,21 @@ function M.on_session_created(tabpage)
     })
   end
 
-  vim.defer_fn(function()
-    marks.refresh(M.scope_for(tabpage))
-  end, 100)
+  schedule_refresh(lifecycle, tabpage, 100)
 
   -- Focus the modified pane once per tabpage; CodeDiffOpen fires on every
   -- file switch and refocusing then would steal the cursor.
   if not focused[tabpage] then
     focused[tabpage] = true
-    vim.defer_fn(function()
-      M._focus_modified_pane(lifecycle, tabpage)
-    end, 150)
+    if focus_modified_pane then
+      when_ready(tabpage, 150, function()
+        local sess = lifecycle.get_session(tabpage)
+        local win = sess and sess.modified_win
+        return win ~= nil and vim.api.nvim_win_is_valid(win)
+      end, function()
+        M._focus_modified_pane(lifecycle, tabpage)
+      end)
+    end
   end
 end
 
@@ -382,9 +451,7 @@ function M.on_file_changed(tabpage)
 
   prepare_buffers(lifecycle, tabpage)
 
-  vim.defer_fn(function()
-    marks.refresh(M.scope_for(tabpage))
-  end, 50)
+  schedule_refresh(lifecycle, tabpage, 50)
 end
 
 ---Tear down codediff session state for the current tab.
