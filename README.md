@@ -1,6 +1,6 @@
 # revoir.nvim
 
-Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/codediff.nvim) and [fugitive](https://github.com/tpope/vim-fugitive). Comment inline on a diff or note any repository file, then send all comments to [sidekick.nvim](https://github.com/folke/sidekick.nvim) — or your own sink — with one command.
+Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/codediff.nvim), [diffview.nvim](https://github.com/sindrets/diffview.nvim), and [fugitive](https://github.com/tpope/vim-fugitive). Comment inline on a diff or note any repository file, then send all comments to [sidekick.nvim](https://github.com/folke/sidekick.nvim) — or your own sink — with one command.
 
 ![Commenting on a codediff hunk and a line range, scrolling the code preview, inserting a file reference, browsing past comments in the popup, then sending both comments to the sidekick agent pane](assets/demo.gif)
 
@@ -8,7 +8,7 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
 
 - Neovim >= 0.10
 - git
-- [codediff.nvim](https://github.com/esmuellert/codediff.nvim) and/or [vim-fugitive](https://github.com/tpope/vim-fugitive)
+- [codediff.nvim](https://github.com/esmuellert/codediff.nvim), [diffview.nvim](https://github.com/sindrets/diffview.nvim), and/or [vim-fugitive](https://github.com/tpope/vim-fugitive)
 - [sidekick.nvim](https://github.com/folke/sidekick.nvim) (send only; not needed with a custom `send.sink`)
 
 ## Install
@@ -23,13 +23,14 @@ Notes-only minimum — no diff plugin or sidekick needed; comments go to the cli
 }
 ```
 
-Full setup with codediff/fugitive review surfaces and sidekick send:
+Full setup with codediff/diffview/fugitive review surfaces and sidekick send:
 
 ```lua
 {
   "ruicsh/revoir.nvim",
   dependencies = {
     { "esmuellert/codediff.nvim", optional = true },
+    { "sindrets/diffview.nvim", optional = true },
     { "tpope/vim-fugitive", optional = true },
     { "folke/sidekick.nvim", optional = true },
   },
@@ -50,7 +51,7 @@ Full setup with codediff/fugitive review surfaces and sidekick send:
 }
 ```
 
-Load revoir before opening a review surface (`VeryLazy` or `lazy = false`). It follows the current codediff tab and installs no keymaps itself: every action is a `:Revoir` command, and the optional `keys` table maps them. sidekick loads on demand and is only needed to send without a custom sink.
+Load revoir before opening a review surface (`VeryLazy` or `lazy = false`). It follows the current codediff tab and the current diffview tab, and installs no keymaps itself: every action is a `:Revoir` command, and the optional `keys` table maps them. sidekick loads on demand and is only needed to send without a custom sink.
 
 Semantic versioning (`vX.Y.Z`, release-please changelog). Pin a `version` range or tag instead of `main`.
 
@@ -59,12 +60,13 @@ Semantic versioning (`vX.Y.Z`, release-please changelog). Pin a `version` range 
 | Surface                          | Positions from                                   |
 | -------------------------------- | ------------------------------------------------ |
 | codediff diff (both layouts)     | codediff lifecycle: window → side, path → file   |
+| diffview diff and file history   | view layout: pane → side, pane file → path       |
 | fugitive `:Git` status buffer    | buffer text: `@@` headers and sigils             |
 | any file buffer (`:Revoir note`) | cursor line or selection, anchored through edits |
 
 Fugitive hunk comments store the file line and side from the `@@` header; file entries are file-level (line 0); collapsed-hunk comments show a count until expanded. Marks re-derive after every rebuild and on expand/collapse.
 
-**Scopes.** Staged and unstaged are separate: the same line is two comments. The scope is part of the sent location (`src/api.ts:12 (staged)`), so the agent reads the index, not the working tree. Fugitive uses `staged`, `unstaged`, and `untracked`; codediff revision panes use `staged`, `commit:abc1234`, `rev:abc1234..def5678`, `conflict:2`. Working-tree diffs and notes are unscoped.
+**Scopes.** Staged and unstaged are separate: the same line is two comments. The scope is part of the sent location (`src/api.ts:12 (staged)`), so the agent reads the index, not the working tree. Fugitive uses `staged`, `unstaged`, and `untracked`; codediff and diffview revision panes use `staged`, `commit:abc1234`, `rev:abc1234..def5678`, `conflict:2`. Working-tree diffs and notes are unscoped. In the default `:DiffviewOpen` view the working entries are unscoped (index left, working tree right) and the staged entries are `staged` (HEAD left, index right); file-history entries are scoped to their commit, and merge-tool panes to their conflict stage, with the local pane staying unscoped.
 
 **Notes.** `:Revoir note` comments the cursor line in any repository file; `:'<,'>Revoir note` comments a range. Notes are working-tree comments, so a note and a working-tree diff comment on one line are one comment. An extmark follows edits, and `:write` records the new line. A selection overlapping a note edits it and covers both ranges. Notes show in next/prev, the list, and the payload. Other commands: `file`, `edit`, `delete`, `list`, `next`, `prev`, `preview` (choose a subset to send), `send`, `prune` (delete this repo's stores for deleted branches), `clear` (discard), `close` (clear and close the review tab).
 
@@ -103,7 +105,7 @@ opts = {
 
 ## Keys
 
-Map the commands yourself; the `keys` table in the spec above keeps the old defaults. They are global: `]n`/`[n` claim the key in every buffer. Use leader keys, or `ft = "fugitive"` for next/prev, to scope them; codediff panes carry the reviewed file's filetype, so `ft` cannot.
+Map the commands yourself; the `keys` table in the spec above keeps the old defaults. They are global: `]n`/`[n` claim the key in every buffer. Use leader keys, or `ft = "fugitive"` for next/prev, to scope them; codediff and diffview panes carry the reviewed file's filetype, so `ft` cannot.
 
 In visual mode ranges are line-based, so a character-wise selection comments every line it touches. The box sits under the last selected line (`RevoirRange`, linked to `Visual`). A selection spanning both sides of a fugitive hunk is refused; inside a hunk, lines map to file lines. Edit/delete find a range from any covered line. Popup keys are configured through `opts.keys`.
 
@@ -117,7 +119,7 @@ In visual mode ranges are line-based, so a character-wise selection comments eve
 
 ## Storage
 
-One JSON store per repo and branch: `~/.local/share/nvim/revoir/<hash>-<branch>.json`, where `<hash>` is the first 16 hex digits of the sha256 of the first commit (shallow clones key by their boundary) and `<branch>` is sanitized; a detached HEAD keys to `detached-<short head>` instead, so detached states never share a store. Clones and worktrees share the store; branches never share comments, but codediff and fugitive reviews of one branch do. `history-<hash>.json` shares history across branches. Stores under older naming hashes (polynomial hash of the root commit or of the repository path) are imported and renamed `.bak`; stores under the older `revue/`/`reviewer/` names move into `revoir/`, newest first, so a newer store is never overwritten. `:Revoir prune` deletes the current repo's stores for branches that no longer exist.
+One JSON store per repo and branch: `~/.local/share/nvim/revoir/<hash>-<branch>.json`, where `<hash>` is the first 16 hex digits of the sha256 of the first commit (shallow clones key by their boundary) and `<branch>` is sanitized; a detached HEAD keys to `detached-<short head>` instead, so detached states never share a store. Clones and worktrees share the store; branches never share comments, but codediff, diffview, and fugitive reviews of one branch do. `history-<hash>.json` shares history across branches. Stores under older naming hashes (polynomial hash of the root commit or of the repository path) are imported and renamed `.bak`; stores under the older `revue/`/`reviewer/` names move into `revoir/`, newest first, so a newer store is never overwritten. `:Revoir prune` deletes the current repo's stores for branches that no longer exist.
 
 Identity is `file`, `line`, `side`, `scope`; comments are isolated by content, not surface, so a staged line in fugitive and the same index line in codediff are one. Each comment stores its first line's text and the short HEAD (a range: its last line plus up to 12 quote lines). Before sending, revoir checks the ends and prompts if a line changed; old-side and revision comments carry no excerpt.
 
@@ -157,7 +159,7 @@ Sidekick expands new-side comments to `@file#L10-20` (Claude) or `@file :L10-L20
 
 ## Health check
 
-Run `:checkhealth revoir` after installing or upgrading. It reports Neovim and git versions, codediff/fugitive presence, and whether every function revoir calls still exists, so a rename shows up by name instead of failing later.
+Run `:checkhealth revoir` after installing or upgrading. It reports Neovim and git versions, codediff/diffview/fugitive presence, and whether every function revoir calls still exists, so a rename shows up by name instead of failing later.
 
 ## Tests
 
@@ -165,11 +167,13 @@ Run `:checkhealth revoir` after installing or upgrading. It reports Neovim and g
 make test           # headless unit tests
 make test-fugitive  # end-to-end against a real fugitive status buffer
 make test-codediff  # end-to-end against a real codediff session
+make test-diffview  # end-to-end against a real diffview session
 ```
 
 - `tests/revoir/`: store CRUD, branch paths, scope isolation, fugitive positions, marks, popup, send payload, notes, health check. `tests/test_revoir.lua` runs the specs in order.
 - `tests/test_fugitive.lua`: real `:Git` buffer; hunk expand, cursor mapping, marks through rebuild. Skips without vim-fugitive.
 - `tests/test_codediff.lua`: real `:CodeDiff` session; revision panes. Skips without codediff.nvim.
+- `tests/test_diffview.lua`: real `:DiffviewOpen` and `:DiffviewFileHistory` sessions; working, staged, revision, and history panes. Skips without diffview.nvim.
 
 ## License
 

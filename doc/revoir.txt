@@ -16,7 +16,7 @@ CONTENTS                                                  *revoir-contents*
 1. INTRODUCTION                                      *revoir-introduction*
 
 revoir.nvim is a stripped-down, branch-scoped review layer for
-codediff.nvim and vim-fugitive. Leave inline comments on a diff or note any
+codediff.nvim, diffview.nvim, and vim-fugitive. Leave inline comments on a diff or note any
 file in the repository, then send them all to an agent with `:Revoir send`
 (sidekick.nvim by default, or your own `send.sink`).
 
@@ -41,7 +41,7 @@ Features:
 
 - Neovim >= 0.10
 - git
-- codediff.nvim and/or vim-fugitive
+- codediff.nvim, diffview.nvim, and/or vim-fugitive
 - sidekick.nvim (only for sending; not needed with a custom `send.sink`)
 
 No other UI dependency: the comment popup is a plain floating window.
@@ -59,6 +59,7 @@ Full setup with lazy.nvim: >lua
     "ruicsh/revoir.nvim",
     dependencies = {
       { "esmuellert/codediff.nvim", optional = true },
+      { "sindrets/diffview.nvim", optional = true },
       { "tpope/vim-fugitive", optional = true },
       { "folke/sidekick.nvim", optional = true },
     },
@@ -68,8 +69,8 @@ Full setup with lazy.nvim: >lua
 <
 Load the plugin before you open a review surface (VeryLazy or lazy = false).
 Revoir installs no keymaps; every action is a `:Revoir` command. revoir.nvim
-follows the current codediff tab: marks and comments apply to the active tab's
-session.
+follows the current codediff tab and the current diffview tab: marks and
+comments apply to the active tab's session.
 
 sidekick.nvim is optional and loaded on demand: it is only required when
 sending comments without a custom `send.sink`. The `optional = true` entries
@@ -123,7 +124,7 @@ Options: >lua
 ================================================================================
 4. REVIEW SURFACES                                      *revoir-surfaces*
 
-Three surfaces are supported, through a source per surface:
+Four surfaces are supported, through a source per surface:
 
 codediff diff (both layouts) ~
   Positions come from the codediff lifecycle: the window tells the side, the
@@ -132,6 +133,19 @@ codediff diff (both layouts) ~
   index, `conflict:2` for a conflict side, `commit:abc1234` for a commit from
   the history panel, and `rev:abc1234..def5678` for a two-revision diff. A
   working-tree diff stays unscoped.
+
+diffview diff and file history ~
+  Positions come from the diffview view on the current tabpage: the pane
+  window tells the side, the pane file tells the path, and the entry's
+  revision pair tells the scope, with the same names as codediff. In the
+  default `:DiffviewOpen` view the working entries pair the index with the
+  working tree and stay unscoped, while the staged entries pair HEAD with
+  the index and are `staged`. A `--cached` or revision diff takes the scope
+  of its new side, a file-history entry names its commit, and a merge-tool
+  pane names its conflict stage (`conflict:2` for ours, `conflict:3` for
+  theirs, `conflict:1` for the base); the merge tool's local pane is the
+  working tree and stays unscoped. `:Revoir close` clears and closes the
+  diffview tab, like a codediff tab.
 
 fugitive `:Git` status buffer ~
   Positions come from the buffer text. A fugitive status buffer is a rendered
@@ -193,8 +207,9 @@ your own config. This lazy.nvim `keys` table keeps the old defaults: >lua
   }
 <
 These are global mappings. `]n` and `[n` take the key in every buffer; use
-leader-prefixed keys, or `ft = "fugitive"`, to scope them. Codediff panes
-carry the reviewed file's filetype, so they cannot be scoped with `ft`.
+leader-prefixed keys, or `ft = "fugitive"`, to scope them. Codediff and
+diffview panes carry the reviewed file's filetype, so they cannot be scoped
+with `ft`.
 
 In an ordinary file buffer use `:Revoir note` to add or edit a note on the
 cursor line, `:Revoir file` for a file-level comment, `:Revoir edit` and
@@ -275,7 +290,7 @@ Using the first commit
 means a clone, worktree, or moved checkout opens the same store; a repository
 with no commit yet is keyed by its path, and a shallow clone keys by its
 boundary commit. Comments on one branch never show on
-another. A codediff review and a fugitive status review of the same branch share
+another. A codediff, diffview, and fugitive review of the same branch share
 the store file. Comment-text history lives beside it in `history-<hash>.json`,
 shared by every branch of the repository. On first load after the key changed,
 a store written under an older naming hash (of the root commit or of the
@@ -288,9 +303,9 @@ A comment's identity is `file`, `line`, `side`, and `scope`. `scope` names the
 slice of the repository the comment is about: the working tree (empty),
 `staged`, `unstaged`, or `untracked` in a fugitive status buffer, and
 `staged`, `conflict:2`, `commit:abc1234`, or `rev:abc1234..def5678` in
-codediff. Comments are isolated by content, not by surface: a staged line
+codediff and diffview. Comments are isolated by content, not by surface: a staged line
 commented in a fugitive status buffer and the same index line commented in
-codediff are one comment, while a working-tree comment and a commit comment on
+codediff or diffview are one comment, while a working-tree comment and a commit comment on
 the same file line are two. A note from `:Revoir note` is a working-tree
 comment, so it shares identity with a working-tree diff comment on that line.
 
@@ -379,13 +394,13 @@ Run `:checkhealth revoir` after installing or upgrading. It reports:
 
 - the Neovim version (0.10 or newer)
 - whether `git` is on PATH
-- whether codediff.nvim and vim-fugitive are installed
+- whether codediff.nvim, diffview.nvim, and vim-fugitive are installed
 - where comments are sent: sidekick.nvim or your configured `send.sink`
 - whether every plugin function revoir calls still exists
 
-revoir reads codediff's lifecycle and fugitive's status buffer, so a plugin
-release can rename an internal function revoir needs. The health check names the
-missing function and the module that owns it, instead of leaving a cryptic
-error for `:CodeDiff`.
+revoir reads codediff's lifecycle, diffview's view registry, and fugitive's
+status buffer, so a plugin release can rename an internal function revoir
+needs. The health check names the missing function and the module that owns
+it, instead of leaving a cryptic error for `:CodeDiff` or `:DiffviewOpen`.
 
 vim:tw=78:ts=8:noet:ft=help:norl:
