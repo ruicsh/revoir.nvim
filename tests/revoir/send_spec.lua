@@ -31,13 +31,13 @@ return function(t)
   }
   send.setup({ tool = "copilot" })
   send.to_sidekick()
-  assert(sent and sent:find("line one second line", 1, true), "payload not sent")
+  assert(sent and sent:find("line one\n   second line", 1, true), "payload not sent")
   assert(not sent:find("match the quoted line", 1, true), "comments with no readable line add no anchor note")
   assert(
-    sent:find("1. `src/a.lua:3`\n   line one second line\n\n", 1, true),
-    "reference line then indented text then a blank line"
+    sent:find("1. `src/a.lua:3`\n   line one\n   second line\n\n", 1, true),
+    "reference line then indented text lines then a blank line"
   )
-  assert(not sent:find("\nsecond line", 1, true), "comment text must stay on one line")
+  assert(not sent:find("line one second line", 1, true), "comment text keeps its line breaks")
   assert(sent:find("`src/a.lua:~7`", 1, true), "old-side location in the payload")
   assert(sent:find("`src/b.lua`", 1, true), "file-level location in the payload")
   assert(sent:find("`src/a.lua:10-14`", 1, true), "range location in the payload")
@@ -112,6 +112,14 @@ return function(t)
   vim.fn.confirm = orig_confirm
   assert(sent:find("> local two = 2", 1, true), "the stale payload keeps the reviewed line")
   eq(store.count(), 0, "sending anyway clears the comments")
+
+  -- The plain markdown form keeps line breaks too, indented under the item.
+  local multi = store.add("anchored.lua", 1, "multi\nline body")
+  assert(
+    send.generate_markdown():find("\n   multi\n   line body\n", 1, true),
+    "the markdown payload indents every line of a multi-line comment"
+  )
+  store.delete(multi.id)
 
   -- Comments from two commits name both heads, without claiming the current
   -- branch for the older one.

@@ -127,6 +127,19 @@ local function quote(comment)
   return { "> " .. text }
 end
 
+---Comment text indented as list-item body lines. Line breaks stay: a comment
+---written over several lines (a code snippet, a list) reaches the agent as
+---written instead of flattened into one line.
+---@param text string
+---@return string[]
+local function indented(text)
+  local out = {}
+  for _, line in ipairs(vim.split(text, "\n", { plain = true })) do
+    table.insert(out, "   " .. line)
+  end
+  return out
+end
+
 ---A file read and parsed once per send, so every comment in it reuses the tree.
 ---`root` is nil when no parser matched the file.
 ---@class RevoirParsedFile
@@ -323,7 +336,9 @@ function M.generate_markdown(all)
   for i, comment in ipairs(all) do
     table.insert(lines, string.format("%d. `%s`%s", i, location.format(comment), ref_suffix(comment, cache)))
     -- Indent the body so the item stays one markdown list item.
-    table.insert(lines, "   " .. (comment.text:gsub("\n", " ")))
+    for _, body in ipairs(indented(comment.text)) do
+      table.insert(lines, body)
+    end
     for _, quoted in ipairs(quote(comment) or {}) do
       table.insert(lines, "   " .. quoted)
     end
@@ -420,7 +435,9 @@ local function payload_text(all)
     end
     table.insert(lines, ref)
     -- Indent the body so the item stays one markdown list item.
-    table.insert(lines, { { "   " .. (comment.text:gsub("\n", " ")) } })
+    for _, body in ipairs(indented(comment.text)) do
+      table.insert(lines, { { body } })
+    end
     for _, quoted in ipairs(quote(comment) or {}) do
       table.insert(lines, { { "   " .. quoted } })
     end
