@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.3.0](https://github.com/ruicsh/revoir.nvim/compare/v3.2.0...v3.3.0) (2026-12-18)
+
+
+### Features
+
+* **comments:** add context comments, rename kind key ([f5049e0](https://github.com/ruicsh/revoir.nvim/commit/f5049e077113e105f214e0a508aae8865bbff768))
+* **comments:** add question comments and :Revoir ask ([98782e8](https://github.com/ruicsh/revoir.nvim/commit/98782e843c0208f7a33174025fd451598d2fe804))
+
 ## [3.2.0](https://github.com/ruicsh/revoir.nvim/compare/v3.1.1...v3.2.0) (2026-12-11)
 
 
