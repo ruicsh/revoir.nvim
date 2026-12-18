@@ -91,6 +91,9 @@ local function diff_scope(args, root)
   local i = 1
   while i <= #args do
     local tok = args[i]
+    if not tok then
+      break
+    end
     if tok == "--" then
       break
     elseif tok == "--cached" or tok == "--staged" then
@@ -161,6 +164,9 @@ local function args_after(command, subcommand)
   local i = 2
   while i <= #command do
     local tok = command[i]
+    if not tok then
+      break
+    end
     if tok == "-C" or tok == "-c" or tok == "--git-dir" or tok == "--work-tree" or tok == "--namespace" then
       i = i + 2
     elseif tok:sub(1, 1) == "-" then
@@ -198,7 +204,7 @@ local function parse_name(bufnr)
   -- a supported word later in the arguments (a grep pattern, a path) is data.
   for i = 1, math.min(2, #tokens) do
     local tok = tokens[i]
-    if SUPPORTED[tok] then
+    if tok and SUPPORTED[tok] then
       local args = {}
       for j = i + 1, #tokens do
         table.insert(args, tokens[j])
@@ -290,7 +296,7 @@ end
 ---@return string|nil new_path
 local function parse_diff_git(line)
   local old, new = line:match('^diff %-%-git "(.*)" "(.*)"$')
-  if old then
+  if old and new then
     return diff_path(old, "a/"), diff_path(new, "b/")
   end
   old, new = line:match("^diff %-%-git a/(.*) b/(.*)$")
@@ -342,13 +348,22 @@ local function walk_diff(lines, ctx, fn)
       local sigil = line:sub(1, 1)
       local pos ---@type RevoirPosition|nil
       if sigil == " " then
-        pos = { file = cur_new or cur_old, line = new, side = "new" }
+        local file = cur_new or cur_old
+        if file and new then
+          pos = { file = file, line = new, side = "new" }
+        end
         old, new = old + 1, new + 1
       elseif sigil == "+" then
-        pos = { file = cur_new or cur_old, line = new, side = "new" }
+        local file = cur_new or cur_old
+        if file and new then
+          pos = { file = file, line = new, side = "new" }
+        end
         new = new + 1
       elseif sigil == "-" then
-        pos = { file = cur_old or cur_new, line = old, side = "old" }
+        local file = cur_old or cur_new
+        if file and old then
+          pos = { file = file, line = old, side = "old" }
+        end
         old = old + 1
       elseif sigil == "\\" then
         pos = nil
@@ -404,7 +419,7 @@ local function walk_status(lines, fn)
       scope = "untracked"
     else
       local x, y, path = line:match("^([MADRCU?! ])([MADRCU?! ]) (.+)$")
-      if x and (x ~= " " or y ~= " ") then
+      if x and path and (x ~= " " or y ~= " ") then
         local short_scope = (x .. y == "??") and "untracked" or (x ~= " " and "staged" or "unstaged")
         pos = {
           file = path:match(" %-> (.+)$") or path,

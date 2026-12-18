@@ -101,7 +101,10 @@ local function header(all)
       some = "use each comment tagged [context] as background only and do not change the code or answer for those",
     },
   }
-  local nouns, clauses = {}, {}
+  ---@type string[]
+  local nouns = {}
+  ---@type string[]
+  local clauses = {}
   for _, directive in ipairs(directives) do
     if directive.count > 0 then
       table.insert(nouns, directive.noun)
@@ -112,13 +115,13 @@ local function header(all)
     nouns = { "comments" }
     clauses = { "apply each one to the code" }
   end
-  local noun_text = nouns[1]
+  local noun_text = nouns[1] or "comments"
   if #nouns == 2 then
     noun_text = nouns[1] .. " and " .. nouns[2]
   elseif #nouns == 3 then
     noun_text = nouns[1] .. ", " .. nouns[2] .. ", and " .. nouns[3]
   end
-  clauses[1] = capitalize(clauses[1])
+  clauses[1] = capitalize(clauses[1] or "")
   local first = string.format(
     "%s from a code review%s. %s; do not review the code.",
     capitalize(noun_text),

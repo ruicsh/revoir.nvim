@@ -485,7 +485,7 @@ function M.open(initial_text, callback, history, preview, kind)
   local function cycle_kind()
     for i, name in ipairs(kind_cycle) do
       if mode == name then
-        mode = kind_cycle[i % #kind_cycle + 1]
+        mode = kind_cycle[i % #kind_cycle + 1] or mode
         break
       end
     end
