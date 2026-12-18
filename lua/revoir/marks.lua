@@ -161,8 +161,8 @@ function M.render_for_buffer(bufnr, side, file, scope)
 
     if comment.line == 0 then
       pcall(vim.api.nvim_buf_set_extmark, bufnr, ns_id, 0, 0, {
-        sign_text = "●",
-        sign_hl_group = "RevoirComment",
+        sign_text = store.is_question(comment) and "?" or "●",
+        sign_hl_group = store.is_question(comment) and "RevoirQuestion" or "RevoirComment",
         virt_lines = virt_lines,
         virt_lines_above = true,
       })
@@ -193,8 +193,12 @@ function M.render_for_buffer(bufnr, side, file, scope)
             hl_eol = true,
           })
         end
-        -- Sign on the first line, comment box under the last one.
-        local sign = { sign_text = "●", sign_hl_group = "RevoirComment" }
+        -- Sign on the first line, comment box under the last one. A question
+        -- signs with `?`, so asking and directing read apart in the gutter.
+        local sign = {
+          sign_text = store.is_question(comment) and "?" or "●",
+          sign_hl_group = store.is_question(comment) and "RevoirQuestion" or "RevoirComment",
+        }
         if last_row == row then
           sign.virt_lines = virt_lines
           sign.virt_lines_above = false
@@ -234,7 +238,9 @@ end
 ---@param lines? string[] buffer lines, already fetched by the caller
 ---@param runs? { comment: RevoirComment, row: number, last_row: number }[]
 ---@param hidden? table<number, number>
-function M.render_fugitive(bufnr, lines, runs, hidden)
+---@param question_rows? table<number, boolean> entry rows whose hidden
+---  comments are all questions
+function M.render_fugitive(bufnr, lines, runs, hidden, question_rows)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
     return
   end
@@ -243,9 +249,10 @@ function M.render_fugitive(bufnr, lines, runs, hidden)
   local buffer_lines ---@type string[]
   buffer_lines = lines or vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   if not runs then
-    runs, hidden = require("revoir.sources.fugitive").positions(buffer_lines, store.get_all())
+    runs, hidden, question_rows = require("revoir.sources.fugitive").positions(buffer_lines, store.get_all())
   end
   hidden = hidden or {}
+  question_rows = question_rows or {}
 
   local signed = {}
   local width = text_width(bufnr)
@@ -270,8 +277,8 @@ function M.render_fugitive(bufnr, lines, runs, hidden)
       })
     end
     pcall(vim.api.nvim_buf_set_extmark, bufnr, ns_id, run.last_row, 0, {
-      sign_text = "●",
-      sign_hl_group = "RevoirComment",
+      sign_text = store.is_question(run.comment) and "?" or "●",
+      sign_hl_group = store.is_question(run.comment) and "RevoirQuestion" or "RevoirComment",
       virt_lines = virt_lines,
       virt_lines_above = false,
     })
@@ -280,9 +287,12 @@ function M.render_fugitive(bufnr, lines, runs, hidden)
 
   for row, count in pairs(hidden) do
     if not signed[row] then
+      -- An entry holding only questions signs `?`, like a visible question;
+      -- a mixed or change-only entry keeps its hidden count.
+      local only_questions = question_rows[row] == true
       pcall(vim.api.nvim_buf_set_extmark, bufnr, ns_id, row, 0, {
-        sign_text = count > 9 and "9+" or tostring(count),
-        sign_hl_group = "RevoirComment",
+        sign_text = only_questions and "?" or (count > 9 and "9+" or tostring(count)),
+        sign_hl_group = only_questions and "RevoirQuestion" or "RevoirComment",
       })
     end
   end

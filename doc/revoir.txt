@@ -32,6 +32,8 @@ Features:
 - Reuse a past comment text from the popup history
 - Reference another file from the comment popup
 - Comments stored per repository and branch
+- Question comments that ask for an opinion instead of directing a change
+  (`<C-a>` in the comment popup)
 - Send every comment as markdown, then clear them: to sidekick.nvim or your
   own `send.sink`
 - Preview the payload and send a chosen subset (`:Revoir preview`)
@@ -121,6 +123,7 @@ Options: >lua
       next_history = "<C-n>", -- newer comment, then the draft
       reference = "<C-f>", -- insert a reference to another file
       preview = "<C-w>", -- focus the code preview to scroll
+      question = "<C-a>", -- toggle between a change and a question
     },
   }
 <
@@ -182,7 +185,9 @@ mini.git `:Git` output buffers ~
 
 any file buffer (`:Revoir note`) ~
   `:Revoir note` adds a note on the cursor line without opening a diff. Select
-  lines and run `:'<,'>Revoir note` to note the whole range. A note
+  lines and run `:'<,'>Revoir note` to note the whole range. `:Revoir ask`
+  is the same entry point opening the popup in question mode, for a comment
+  asking for an opinion rather than directing a change. A note
   is a working-tree line comment, so it shares identity with a working-tree
   diff comment on the same line. Its line is anchored with an extmark:
   inserting or deleting lines above it moves the note, and |:write| records the
@@ -229,7 +234,8 @@ diffview panes carry the reviewed file's filetype, so they cannot be scoped
 with `ft`.
 
 In an ordinary file buffer use `:Revoir note` to add or edit a note on the
-cursor line, `:Revoir file` for a file-level comment, `:Revoir edit` and
+cursor line, `:Revoir ask` for the same opening in question mode,
+`:Revoir file` for a file-level comment, `:Revoir edit` and
 `:Revoir delete` on the note under the cursor, `:Revoir list` to pick a comment
 and jump to it, `:Revoir next` and `:Revoir prev` to move between notes,
 `:Revoir send` to send the stored comments, `:Revoir close` to clear and close
@@ -251,6 +257,7 @@ In the comment popup, configured through `opts.keys`: >text
   <C-n>            Move forward and restore the draft         key: next_history
   <C-f>            Insert a reference to another file         key: reference
   <C-w>            Focus the code preview to scroll            key: preview
+  <C-a>            Toggle question / change                    key: question
 <
 Set a `key` option to `false` to disable that action. The diff buffers stay
 editable: no key the plugin sets shadows a normal Vim editing key. In a
@@ -265,7 +272,11 @@ under the float stays readable. While the popup is open the code behind it is
 dimmed with `RevoirDim` (linked to `Comment`), so the preview stands out from
 the code being reviewed. |<C-w>| focuses the preview, where normal-mode
 scrolling reads any part of the file; the same key returns to the input, and
-|<Esc>| or |q| there still cancels the whole popup. |<C-p>| walks back
+|<Esc>| or |q| there still cancels the whole popup. |<C-a>| toggles between a
+change and a question: the popup title switches `Comment`/`Question`, and
+again toggles back. A question asks for the agent's opinion, not a change; it
+signs with `?` in `RevoirQuestion` (linked to `Question`) instead of `●`, and
+editing it reopens it in question mode. |<C-p>| walks back
 through your past comment texts and |<C-n>| returns toward the draft, so a
 recent comment can be reused without retyping it. Both keys come from
 `prev_history` and `next_history` in `keys`.
@@ -336,8 +347,10 @@ stored line number follows inserts and deletes above it and is written on
 typed on.
 
 Each comment also records the text of its first line and the short HEAD it was
-written at. A range records its last line too, and up to 12 of its lines for
-the quote. Before sending, revoir.nvim compares both ends with the same slice;
+written at; a question comment also records its kind, absent on every other
+comment and on stores written before questions existed. A range records its
+last line too, and up to 12 of its lines for the quote. Before sending,
+revoir.nvim compares both ends with the same slice;
 if a line changed, it names the affected comment and asks whether to send
 anyway. Old-side and revision comments carry no excerpt, because their content
 has no file to read back at that path.
@@ -382,7 +395,12 @@ A `~` before the line number marks the old (left) side of the diff; the header
 only mentions it when such a comment is present. Inline diffs never produce one,
 since the original pane is not shown. A bare path
 is a file-level comment. `start-end` is a multi-line comment. A scoped comment
-appends its scope, for example `src/api.ts:12 (staged)`.
+appends its scope, for example `src/api.ts:12 (staged)`. A question comment
+(toggled with |<C-a>| in the popup, or started with `:Revoir ask`) is tagged
+`[question]` before its reference, and the header then says to answer
+questions and not change the
+code for them, while change comments are applied as before; a send of only
+questions is headed `Questions from a code review. Answer each one; …`.
 Comment text keeps its line breaks, indented under the item. The quoted code is
 the comment's first line, or a range's first 12 lines plus a count of what is
 left out, and is

@@ -182,6 +182,56 @@ return function(t)
     vim.cmd("bwipeout!")
   end)
 
+  -- `:Revoir ask` is `:Revoir note` opening in question mode: one line, a
+  -- range, and an existing change note (which it edits starting as a question).
+  scoped(function()
+    local ask_path = repo .. "/ask-note.lua"
+    vim.fn.writefile({ "one", "two", "three", "four" }, ask_path)
+    vim.cmd("edit " .. vim.fn.fnameescape(ask_path))
+    vim.wait(100)
+    local opened_kind
+    popup.open = function(_, callback, _, _, kind)
+      opened_kind = kind
+      callback("is this right?", kind)
+    end
+    vim.api.nvim_win_set_cursor(0, { 2, 0 })
+    vim.cmd("Revoir ask")
+    popup.open = note_popup
+    eq(opened_kind, "question", "ask opens the popup in question mode")
+    local asked = store.get_at_line("ask-note.lua", 2, "new")
+    assert(asked, "ask adds a note at the cursor line")
+    eq(asked.kind, "question", "the asked note is stored as a question")
+
+    popup.open = function(_, callback, _, _, kind)
+      opened_kind = kind
+      callback("both lines?", kind)
+    end
+    vim.cmd("3,4Revoir ask")
+    popup.open = note_popup
+    eq(opened_kind, "question", "a range ask opens in question mode")
+    local asked_range = store.get_at_line("ask-note.lua", 3, "new")
+    assert(asked_range, "a range ask adds a range note")
+    eq(asked_range.kind, "question", "the range ask is stored as a question")
+    eq(asked_range.end_line, 4, "the range ask spans the command range")
+    store.delete(asked_range.id)
+
+    assert(store.add("ask-note.lua", 1, "apply this"), "seeded a change note")
+    popup.open = function(_, callback, _, _, kind)
+      opened_kind = kind
+      callback("is this right?", kind)
+    end
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    vim.cmd("Revoir ask")
+    popup.open = note_popup
+    eq(opened_kind, "question", "ask on an existing note starts as a question")
+    local converted = store.get_at_line("ask-note.lua", 1, "new")
+    assert(converted, "ask edits the note under the cursor")
+    eq(converted.kind, "question", "the edited note becomes a question")
+    store.delete(converted.id)
+    store.delete(asked.id)
+    vim.cmd("bwipeout!")
+  end)
+
   -- A range that overlaps an existing note edits it and covers the union of
   -- both ranges: a note surface has no delete key, so a selection must never be
   -- refused with no way out.

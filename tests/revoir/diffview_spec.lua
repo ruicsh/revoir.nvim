@@ -302,6 +302,21 @@ return function(t)
       eq(store.get_at_line("a.txt", 3, "new", "staged"), nil, ":Revoir delete removes the staged note")
       created[#created] = nil
 
+      -- :Revoir ask on a diff pane opens in question mode and stores the kind.
+      local opened_kind
+      popup.open = function(_, callback, _, _, kind)
+        opened_kind = kind
+        callback("staged question?", kind)
+      end
+      vim.api.nvim_win_set_cursor(win_b, { 3, 0 })
+      require("revoir")._command({ "ask" })
+      popup.open = popup_open
+      eq(opened_kind, "question", ":Revoir ask opens the popup in question mode on a pane")
+      local asked_pane = store.get_at_line("a.txt", 3, "new", "staged")
+      assert(asked_pane, ":Revoir ask stores the staged pane position")
+      eq(asked_pane.kind, "question", "the pane question is stored as a question")
+      track(asked_pane)
+
       -- A file comment anchors at the pane's first row, in the pane's scope.
       popup.open = function(_, callback)
         callback("about the staged file")

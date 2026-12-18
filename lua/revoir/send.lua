@@ -37,19 +37,22 @@ end
 ---Explain `~` only when an old-side comment is present: inline diffs cannot
 ---produce one, and the clause is noise there. The first sentence says what to
 ---do with the list: without it an agent reads the comments as a review request
----and answers with a review instead of changing the code. When more than one
----comment is sent and any carries a quote, name the quote as the anchor: an
----earlier edit can move the line a later reference points at. The rest of the
----header names the state the line numbers refer to, so the agent reads the
----right tree.
+---and answers with a review instead of changing the code. A question comment
+---inverts that for its item only: the header says to answer it, not apply it.
+---When more than one comment is sent and any carries a quote, name the quote
+---as the anchor: an earlier edit can move the line a later reference points
+---at. The rest of the header names the state the line numbers refer to, so
+---the agent reads the right tree.
 ---@param all RevoirComment[]
 ---@return string
 local function header(all)
-  local first = "Comments from a code review. Apply each one to the code; do not review the code."
-  local heads, seen, quoted = {}, {}, false
+  local heads, seen, quoted, questions, has_old = {}, {}, false, 0, false
   for _, comment in ipairs(all) do
     if (comment.side or "new") == "old" then
-      first = "Comments from a code review (`~` = old side). Apply each one to the code; do not review the code."
+      has_old = true
+    end
+    if store.is_question(comment) then
+      questions = questions + 1
     end
     if comment.excerpt then
       quoted = true
@@ -58,6 +61,24 @@ local function header(all)
       seen[comment.head] = true
       table.insert(heads, comment.head)
     end
+  end
+  -- A question asks for an opinion, not a change: say so in the header and
+  -- tag each one, so a mixed send never reads as all-directives.
+  local old_side = has_old and " (`~` = old side)" or ""
+  local first
+  if #all > 0 and questions == #all then
+    first = string.format(
+      "Questions from a code review%s. Answer each one; do not change the code for them and do not review the code.",
+      old_side
+    )
+  elseif questions > 0 then
+    first = string.format(
+      "Comments and questions from a code review%s. Apply each change comment to the code; answer each comment tagged [question] and do not change the code for those; do not review the code.",
+      old_side
+    )
+  else
+    first =
+      string.format("Comments from a code review%s. Apply each one to the code; do not review the code.", old_side)
   end
   local anchor = ""
   if #all > 1 and quoted then
@@ -334,7 +355,16 @@ function M.generate_markdown(all)
   local cache = {}
   local lines = { header(all), "" }
   for i, comment in ipairs(all) do
-    table.insert(lines, string.format("%d. `%s`%s", i, location.format(comment), ref_suffix(comment, cache)))
+    table.insert(
+      lines,
+      string.format(
+        "%d. %s`%s`%s",
+        i,
+        store.is_question(comment) and store.question_tag or "",
+        location.format(comment),
+        ref_suffix(comment, cache)
+      )
+    )
     -- Indent the body so the item stays one markdown list item.
     for _, body in ipairs(indented(comment.text)) do
       table.insert(lines, body)
@@ -417,6 +447,9 @@ local function payload_text(all)
   local lines = { { { header(all) } }, {} }
   for i, comment in ipairs(all) do
     local ref = { { string.format("%d. ", i) } }
+    if store.is_question(comment) then
+      table.insert(ref, { store.question_tag })
+    end
     -- `mention` calls an internal sidekick module; a signature change there
     -- must degrade to the plain form, not raise out of `to_sidekick`.
     local loc

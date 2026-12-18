@@ -1,5 +1,7 @@
 local M = { name = "minigit" }
 
+local store = require("revoir.store")
+
 ---mini.git `:Git` output buffers are the review surface here. A buffer is
 ---created per command, named `minigit://<bufnr>/<git command>`, and holds the
 ---raw CLI output: a unified diff for `:Git diff`, commit patches for
@@ -523,6 +525,7 @@ end
 ---@param ctx RevoirMiniGitCtx
 ---@return { comment: RevoirComment, row: number, last_row: number }[] runs
 ---@return table<number, number> hidden line comments per anchor row (0-based)
+---@return table<number, boolean> anchor rows whose hidden comments are all questions
 function M.positions(lines, comments, ctx)
   ---@param file string
   ---@param scope string|nil
@@ -584,28 +587,43 @@ function M.positions(lines, comments, ctx)
   end)
 
   local hidden = {}
+  local mixed_rows = {}
   for _, comment in ipairs(comments) do
     if comment.line > 0 and not drawn[comment.id] then
       local row = entry_rows[key(comment.file, comment.scope)] or file_rows[comment.file]
       if row then
         hidden[row] = (hidden[row] or 0) + 1
+        if not store.is_question(comment) then
+          mixed_rows[row] = true
+        end
       end
     end
   end
+  local question_rows = {}
+  for row in pairs(hidden) do
+    if not mixed_rows[row] then
+      question_rows[row] = true
+    end
+  end
 
-  return out, hidden
+  return out, hidden, question_rows
 end
 
 ---@param runs { comment: RevoirComment, row: number, last_row: number }[]
 ---@param hidden table<number, number>
+---@param question_rows? table<number, boolean>
 ---@return string
-local function signature(runs, hidden)
+local function signature(runs, hidden, question_rows)
   local parts = {}
   for _, run in ipairs(runs) do
-    table.insert(parts, string.format("%s@%d-%d", run.comment.id, run.row, run.last_row))
+    local kind = store.is_question(run.comment) and "?" or ""
+    table.insert(parts, string.format("%s%s@%d-%d:%s", run.comment.id, kind, run.row, run.last_row, run.comment.text))
   end
   for row, count in pairs(hidden) do
     table.insert(parts, string.format("h%d=%d", row, count))
+  end
+  for row in pairs(question_rows or {}) do
+    table.insert(parts, "q" .. row)
   end
   table.sort(parts)
   return table.concat(parts, ",")
@@ -622,9 +640,9 @@ function M.refresh(bufnr)
     return
   end
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  local runs, hidden = M.positions(lines, require("revoir.store").get_all(), ctx)
-  rendered[bufnr] = signature(runs, hidden)
-  require("revoir.marks").render_runs(bufnr, lines, runs, hidden)
+  local runs, hidden, question_rows = M.positions(lines, store.get_all(), ctx)
+  rendered[bufnr] = signature(runs, hidden, question_rows)
+  require("revoir.marks").render_runs(bufnr, lines, runs, hidden, question_rows)
 end
 
 ---Redraw only when the derived positions changed.
@@ -638,13 +656,13 @@ function M.refresh_if_changed(bufnr)
     return
   end
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  local runs, hidden = M.positions(lines, require("revoir.store").get_all(), ctx)
-  local key = signature(runs, hidden)
+  local runs, hidden, question_rows = M.positions(lines, store.get_all(), ctx)
+  local key = signature(runs, hidden, question_rows)
   if rendered[bufnr] == key then
     return
   end
   rendered[bufnr] = key
-  require("revoir.marks").render_runs(bufnr, lines, runs, hidden)
+  require("revoir.marks").render_runs(bufnr, lines, runs, hidden, question_rows)
 end
 
 ---Row (1-based) showing a comment, exact line preferred over the file anchor.

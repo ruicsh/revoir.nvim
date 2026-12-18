@@ -22,7 +22,13 @@ local separator = "--- payload ---"
 ---@param width number
 ---@return string
 local function checklist_line(comment, index, chosen, width)
-  local prefix = string.format("[%s] %d. `%s` ", chosen and "x" or " ", index, location.format(comment))
+  local prefix = string.format(
+    "[%s] %d. %s`%s` ",
+    chosen and "x" or " ",
+    index,
+    store.is_question(comment) and store.question_tag or "",
+    location.format(comment)
+  )
   local text = comment.text:gsub("\n", " ")
   local available = width - vim.fn.strdisplaywidth(prefix)
   if available < 1 then
@@ -214,15 +220,15 @@ function M.open(kept)
     if not comment then
       return
     end
-    popup.open(comment.text, function(text)
+    popup.open(comment.text, function(text, kind)
       if text then
-        store.update(comment.id, text)
+        store.update(comment.id, text, kind)
         vim.schedule(function()
           marks.refresh_all()
         end)
       end
       render()
-    end, store.history())
+    end, store.history(), nil, comment.kind)
   end, "Edit comment")
   map("s", send_selected, "Send selected comments")
   map("<CR>", send_selected, "Send selected comments")

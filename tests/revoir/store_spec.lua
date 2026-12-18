@@ -149,4 +149,20 @@ return function(t)
   written:close()
   eq(entries[1].text, "replace-me", "a second write replaces the existing JSON")
   store.delete(replaced.id)
+
+  -- A question keeps its kind; a plain comment stores none, so a store written
+  -- before questions existed loads unchanged. An update without a kind keeps
+  -- it, and toggling back to a change clears it. Kept last: every write here
+  -- joins the history the specs above assert on.
+  local asked = store.add("src/a.lua", 30, "better as a table?", "new", nil, nil, "question")
+  eq(asked.kind, "question", "a question comment keeps its kind")
+  local plain = store.add("src/a.lua", 31, "apply this", "new")
+  eq(plain.kind, nil, "a change comment stores no kind")
+  store.delete(plain.id)
+  store.update(asked.id, "better as a table?", "change")
+  eq(store.get_at_line("src/a.lua", 30, "new").kind, nil, "toggling back to a change clears the kind")
+  store.update(asked.id, "better as a table?", "question")
+  store.update(asked.id, "better edited?")
+  eq(store.get_at_line("src/a.lua", 30, "new").kind, "question", "an update without a kind keeps it")
+  store.delete(asked.id)
 end

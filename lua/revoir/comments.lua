@@ -80,7 +80,8 @@ local function comment_at_cursor()
 end
 
 ---Add a comment on the cursor line.
-function M.add_at_cursor()
+---@param kind? "question"|"change" kind the popup opens in; nil is a change
+function M.add_at_cursor(kind)
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
   local pos = position.get()
@@ -98,13 +99,13 @@ function M.add_at_cursor()
     return
   end
 
-  popup.open(nil, function(text)
+  popup.open(nil, function(text, submitted_kind)
     if text then
-      store.add(pos.file, pos.line, text, pos.side, nil, pos.scope)
+      store.add(pos.file, pos.line, text, pos.side, nil, pos.scope, submitted_kind)
       refresh_marks(source, bufnr)
       notify("Comment added", vim.log.levels.INFO)
     end
-  end, store.history(), preview(label_at(pos), vim.api.nvim_win_get_cursor(0)[1]))
+  end, store.history(), preview(label_at(pos), vim.api.nvim_win_get_cursor(0)[1]), kind)
 end
 
 ---Key the store to the buffer's repository before a note-surface command writes.
@@ -137,7 +138,9 @@ end
 ---cursor.
 ---@param first? number 1-based first line of the range
 ---@param last? number 1-based last line of the range
-function M.note(first, last)
+---@param kind? "question"|"change" kind the popup opens in; nil keeps a new
+---  note a change and reopens an existing note in its own kind
+function M.note(first, last, kind)
   local source = sources.resolve()
   if not source then
     notify("Open a file in the repository first", vim.log.levels.WARN)
@@ -161,11 +164,11 @@ function M.note(first, last)
   end
 
   if first then
-    M.add_range(first, last)
+    M.add_range(first, last, kind)
     return
   end
   if not source.note_surface then
-    M.add_at_cursor()
+    M.add_at_cursor(kind)
     return
   end
 
@@ -177,23 +180,32 @@ function M.note(first, last)
 
   local existing = store.get_at_line(pos.file, pos.line, pos.side, pos.scope)
   if existing then
-    popup.open(existing.text, function(text)
+    popup.open(existing.text, function(text, submitted_kind)
       if text then
-        store.update(existing.id, text)
+        store.update(existing.id, text, submitted_kind)
         refresh_marks(source, bufnr)
         notify("Note updated", vim.log.levels.INFO)
       end
-    end, store.history(), preview(location.format(existing), vim.api.nvim_win_get_cursor(0)[1]))
+    end, store.history(), preview(location.format(existing), vim.api.nvim_win_get_cursor(0)[1]), kind or existing.kind)
     return
   end
 
-  popup.open(nil, function(text)
+  popup.open(nil, function(text, submitted_kind)
     if text then
-      store.add(pos.file, pos.line, text, pos.side, nil, pos.scope)
+      store.add(pos.file, pos.line, text, pos.side, nil, pos.scope, submitted_kind)
       refresh_marks(source, bufnr)
       notify("Note added", vim.log.levels.INFO)
     end
-  end, store.history(), preview(label_at(pos), vim.api.nvim_win_get_cursor(0)[1]))
+  end, store.history(), preview(label_at(pos), vim.api.nvim_win_get_cursor(0)[1]), kind)
+end
+
+---`:Revoir ask`: `:Revoir note` opening the popup in question mode, so the
+---comment asks for an opinion instead of directing a change. On a line that
+---already has a note it edits that note, starting as a question.
+---@param first? number 1-based first line of the range
+---@param last? number 1-based last line of the range
+function M.ask(first, last)
+  M.note(first, last, "question")
 end
 
 ---First and last line of the visual selection. A Lua mapping in visual mode
@@ -218,7 +230,9 @@ end
 ---buffer rows never leak into the store.
 ---@param first? number explicit first line; defaults to the visual selection
 ---@param last? number explicit last line
-function M.add_range(first, last)
+---@param kind? "question"|"change" kind the popup opens in; nil keeps a new
+---  comment a change and reopens an overlapped note in its own kind
+function M.add_range(first, last, kind)
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
 
@@ -281,14 +295,14 @@ function M.add_range(first, last)
       side = side,
       scope = scope,
     })
-    popup.open(existing.text, function(text)
+    popup.open(existing.text, function(text, submitted_kind)
       if text then
         store.delete(existing.id)
-        store.add(file, merged_line, text, side, merged_end, scope)
+        store.add(file, merged_line, text, side, merged_end, scope, submitted_kind)
         refresh_marks(source, bufnr)
         notify("Note updated", vim.log.levels.INFO)
       end
-    end, store.history(), preview(merged_label, merged_line, merged_end))
+    end, store.history(), preview(merged_label, merged_line, merged_end), kind or existing.kind)
     return
   end
 
@@ -299,9 +313,9 @@ function M.add_range(first, last)
 
   local label = location.format({ file = file, line = line, end_line = end_line, side = side, scope = scope })
 
-  popup.open(nil, function(text)
+  popup.open(nil, function(text, submitted_kind)
     if text then
-      store.add(file, line, text, side, end_line, scope)
+      store.add(file, line, text, side, end_line, scope, submitted_kind)
       refresh_marks(source, bufnr)
       if end_line > line then
         notify(string.format("Comment added on lines %d-%d", line, end_line), vim.log.levels.INFO)
@@ -309,7 +323,7 @@ function M.add_range(first, last)
         notify("Comment added", vim.log.levels.INFO)
       end
     end
-  end, store.history(), preview(label, start_row, end_row))
+  end, store.history(), preview(label, start_row, end_row), kind)
 end
 
 ---Add or edit the file-level comment for the current file.
@@ -328,17 +342,17 @@ function M.file_comment()
   local existing = store.get_file_comment(pos.file, pos.scope)
   local row = vim.api.nvim_win_get_cursor(0)[1]
   if existing then
-    popup.open(existing.text, function(text)
+    popup.open(existing.text, function(text, kind)
       if text then
-        store.update(existing.id, text)
+        store.update(existing.id, text, kind)
         refresh_marks(source, bufnr)
         notify("File comment updated", vim.log.levels.INFO)
       end
-    end, store.history(), preview(location.format(existing), row, row, false))
+    end, store.history(), preview(location.format(existing), row, row, false), existing.kind)
   else
-    popup.open(nil, function(text)
+    popup.open(nil, function(text, kind)
       if text then
-        store.add(pos.file, 0, text, nil, nil, pos.scope)
+        store.add(pos.file, 0, text, nil, nil, pos.scope, kind)
         refresh_marks(source, bufnr)
         notify("File comment added", vim.log.levels.INFO)
       end
@@ -361,13 +375,13 @@ function M.edit_at_cursor()
 
   local first, last = comment_rows(source, comment)
   local is_range = comment.end_line ~= nil and comment.end_line > comment.line
-  popup.open(comment.text, function(text)
+  popup.open(comment.text, function(text, kind)
     if text then
-      store.update(comment.id, text)
+      store.update(comment.id, text, kind)
       refresh_marks(source, bufnr)
       notify("Comment updated", vim.log.levels.INFO)
     end
-  end, store.history(), preview(location.format(comment), first, last, not is_range or last > first))
+  end, store.history(), preview(location.format(comment), first, last, not is_range or last > first), comment.kind)
 end
 
 ---Delete the comment at the cursor after confirmation.
@@ -472,7 +486,12 @@ function M.list()
   local items = {}
   for _, comment in ipairs(all) do
     table.insert(items, {
-      display = string.format("%s - %s", location.format(comment), comment.text),
+      display = string.format(
+        "%s%s - %s",
+        store.is_question(comment) and store.question_tag or "",
+        location.format(comment),
+        comment.text
+      ),
       comment = comment,
     })
   end

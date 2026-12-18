@@ -70,7 +70,7 @@ Fugitive hunk comments store the file line and side from the `@@` header; file e
 
 **Scopes.** Staged and unstaged are separate: the same line is two comments. The scope is part of the sent location (`src/api.ts:12 (staged)`), so the agent reads the index, not the working tree. Fugitive uses `staged`, `unstaged`, and `untracked`; codediff and diffview revision panes use `staged`, `commit:abc1234`, `rev:abc1234..def5678`, `conflict:2`. Working-tree diffs and notes are unscoped. In the default `:DiffviewOpen` view the working entries are unscoped (index left, working tree right) and the staged entries are `staged` (HEAD left, index right); file-history entries are scoped to their commit, and merge-tool panes to their conflict stage, with the local pane staying unscoped. mini.git uses the same names: `staged`/`unstaged`/`untracked` in `:Git status` output, `commit:abc1234` for `:Git log -p`/`:Git show` patches, `rev:abc1234..def5678` for a two-rev `:Git diff`, unscoped for a working-tree diff, and `staged` for `:Git diff --cached`.
 
-**Notes.** `:Revoir note` comments the cursor line in any repository file; `:'<,'>Revoir note` comments a range. Notes are working-tree comments, so a note and a working-tree diff comment on one line are one comment. An extmark follows edits, and `:write` records the new line. A selection overlapping a note edits it and covers both ranges. Notes show in next/prev, the list, and the payload. Other commands: `file`, `edit`, `delete`, `list`, `next`, `prev`, `preview` (choose a subset to send), `send`, `prune` (delete this repo's stores for deleted branches), `clear` (discard), `close` (clear; also closes a codediff/diffview tab or a mini.git split).
+**Notes.** `:Revoir note` comments the cursor line in any repository file; `:'<,'>Revoir note` comments a range. Notes are working-tree comments, so a note and a working-tree diff comment on one line are one comment. An extmark follows edits, and `:write` records the new line. A selection overlapping a note edits it and covers both ranges. Notes show in next/prev, the list, and the payload. `:Revoir ask` is `:Revoir note` opening in question mode, for a comment asking for an opinion rather than directing a change; it takes the same line, range, and visual-selection forms. Other commands: `file`, `edit`, `delete`, `list`, `next`, `prev`, `preview` (choose a subset to send), `send`, `prune` (delete this repo's stores for deleted branches), `clear` (discard), `close` (clear; also closes a codediff/diffview tab or a mini.git split).
 
 ## Options
 
@@ -101,6 +101,7 @@ opts = {
     next_history = "<C-n>", -- newer comment, then the draft
     reference = "<C-f>", -- insert a reference to another file
     preview = "<C-w>", -- focus the code preview to scroll
+    question = "<C-a>", -- toggle between a change and a question
   },
 }
 ```
@@ -119,11 +120,13 @@ In visual mode ranges are line-based, so a character-wise selection comments eve
 
 `<C-s>` (or `<CR>` in normal mode) submits; `<Esc>` or `q` cancels. The preview scrolls to the commented rows above the input in their own syntax while the code behind dims with `RevoirDim` (linked to `Comment`). `<C-w>` focuses the preview to scroll, again to return. `<C-f>` inserts `@path` plus a trailing space for a repository file, highlighted with `RevoirReference` (linked to `Identifier`); `reference` swaps the picker. Comment text is remembered per repository, newest first, and survives sending.
 
+`<C-a>` toggles between a change and a question: the popup title switches `Comment`/`Question`, and again toggles back. `:Revoir ask` opens the popup in question mode directly, with the same line/range/visual forms as `:Revoir note`. A question asks for the agent's opinion, not a change. It signs with `?` in `RevoirQuestion` (linked to `Question`) instead of `●`; editing it reopens it in question mode. On send it is tagged `[question]` and the header tells the agent to answer questions and not change the code for them, while change comments are applied as before. An all-question send is headed `Questions from a code review. Answer each one; …` instead.
+
 ## Storage
 
 One JSON store per repo and branch: `~/.local/share/nvim/revoir/<hash>-<branch>.json`, where `<hash>` is the first 16 hex digits of the sha256 of the first commit (shallow clones key by their boundary) and `<branch>` is sanitized; a detached HEAD keys to `detached-<short head>` instead, so detached states never share a store. Clones and worktrees share the store; branches never share comments, but codediff, diffview, fugitive, and mini.git reviews of one branch do. `history-<hash>.json` shares history across branches. Stores under older naming hashes (polynomial hash of the root commit or of the repository path) are imported and renamed `.bak`; stores under the older `revue/`/`reviewer/` names move into `revoir/`, newest first, so a newer store is never overwritten. `:Revoir prune` deletes the current repo's stores for branches that no longer exist.
 
-Identity is `file`, `line`, `side`, `scope`; comments are isolated by content, not surface, so a staged line in fugitive and the same index line in codediff are one. Each comment stores its first line's text and the short HEAD (a range: its last line plus up to 12 quote lines). Before sending, revoir checks the ends and prompts if a line changed; old-side and revision comments carry no excerpt.
+Identity is `file`, `line`, `side`, `scope`; comments are isolated by content, not surface, so a staged line in fugitive and the same index line in codediff are one. Each comment stores its first line's text and the short HEAD (a range: its last line plus up to 12 quote lines); a question comment (`<C-a>` in the popup) also stores its kind, absent on every other comment and on stores written before questions existed. Before sending, revoir checks the ends and prompts if a line changed; old-side and revision comments carry no excerpt.
 
 ## Send format
 
@@ -153,7 +156,7 @@ Keep changes minimal; add no dependencies.
 
 ```
 
-`~` marks the old side, named in the header only when present; inline diffs never produce it. A bare path is file-level; `start-end` is multi-line; comment text keeps its line breaks, indented under the item. Sending removes comments and marks.
+`~` marks the old side, named in the header only when present; inline diffs never produce it. A bare path is file-level; `start-end` is multi-line; comment text keeps its line breaks, indented under the item. `[question]` before a reference marks a comment asking for an opinion (toggled with `<C-a>` in the popup, or started with `:Revoir ask`): the header then says to answer those and not change code for them, instead of applying every comment. Sending removes comments and marks.
 
 `sink` replaces sidekick with that markdown for a clipboard, another agent CLI, or a pane. Call `done(true)` once delivered or `done(false, err)` to keep the comments; an async sink clears them when it finishes. `extra` adds a header paragraph, or as a function replaces it. A sink means sidekick is never loaded.
 

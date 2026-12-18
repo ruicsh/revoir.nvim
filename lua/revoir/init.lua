@@ -177,6 +177,7 @@ function M.setup(opts)
   end
 
   vim.api.nvim_set_hl(0, "RevoirComment", { link = "Comment", default = true })
+  vim.api.nvim_set_hl(0, "RevoirQuestion", { link = "Question", default = true })
   vim.api.nvim_set_hl(0, "RevoirRange", { link = "Visual", default = true })
   vim.api.nvim_set_hl(0, "RevoirReference", { link = "Identifier", default = true })
   vim.api.nvim_set_hl(0, "RevoirDim", { link = "Comment", default = true })
@@ -449,6 +450,7 @@ function M.setup(opts)
         return name:find("^" .. vim.pesc(arglead)) ~= nil
       end, {
         "note",
+        "ask",
         "file",
         "edit",
         "delete",
@@ -474,6 +476,9 @@ end
 local subcommands = {
   note = function(range)
     require("revoir.comments").note(range and range[1], range and range[2])
+  end,
+  ask = function(range)
+    require("revoir.comments").ask(range and range[1], range and range[2])
   end,
   file = function()
     require("revoir.comments").file_comment()
@@ -527,7 +532,7 @@ function M._command(fargs, range)
   end
   notify.notify(
     string.format(
-      "Unknown :Revoir subcommand %q; use :Revoir note, file, edit, delete, list, next, prev, preview, send, prune, close, or clear",
+      "Unknown :Revoir subcommand %q; use :Revoir note, ask, file, edit, delete, list, next, prev, preview, send, prune, close, or clear",
       fargs[1] or ""
     ),
     vim.log.levels.WARN

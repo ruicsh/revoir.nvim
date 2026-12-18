@@ -121,6 +121,31 @@ return function(t)
   )
   store.delete(multi.id)
 
+  -- A question is tagged and the header tells the agent to answer it, not
+  -- apply it; an all-question send is headed as questions throughout.
+  store.add("anchored.lua", 1, "apply this change")
+  store.add("anchored.lua", 2, "what do you think?", "new", nil, nil, "question")
+  local asked_md = send.generate_markdown()
+  assert(
+    asked_md:find("answer each comment tagged [question] and do not change the code for those", 1, true),
+    "a mixed header separates applying from answering"
+  )
+  assert(asked_md:find("[question] `anchored.lua:2`", 1, true), "the question item is tagged")
+  assert(asked_md:find("\n1. `anchored.lua:1`", 1, true), "the change item carries no tag")
+  assert(not asked_md:find("Apply each one to the code", 1, true), "a mixed header drops the all-apply line")
+  send.to_sidekick()
+  assert(sent:find("[question] ", 1, true), "the sidekick chunk tags the question too")
+  eq(store.count(), 0, "sending clears the mixed comments")
+
+  store.add("anchored.lua", 1, "only a question", "new", nil, nil, "question")
+  local only_md = send.generate_markdown()
+  assert(
+    only_md:find("Questions from a code review. Answer each one; do not change the code for them", 1, true),
+    "an all-question header asks for answers, not changes"
+  )
+  assert(not only_md:find("Apply each one to the code", 1, true), "an all-question header never says apply")
+  store.clear()
+
   -- Comments from two commits name both heads, without claiming the current
   -- branch for the older one.
   vim.fn.writefile({ "v1" }, repo .. "/head-anchor.lua")

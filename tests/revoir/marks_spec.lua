@@ -116,6 +116,20 @@ return function(t)
   eq(box_found, true, "comment box under the last line")
   eq(highlight_found, true, "range highlight covers the selected lines")
 
+  -- A question signs with ? in RevoirQuestion, apart from a change's ●.
+  local question_comment = store.add("src/a.lua", 20, "which way?", "new", nil, nil, "question")
+  marks.render_for_buffer(marks_buf, "new", "src/a.lua")
+  local question_sign, question_sign_hl
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(marks_buf, ns, 0, -1, { details = true })) do
+    if mark[2] == 19 and mark[4].sign_text then
+      question_sign = mark[4].sign_text:gsub("%s+$", "")
+      question_sign_hl = mark[4].sign_hl_group
+    end
+  end
+  eq(question_sign, "?", "a question signs with ?")
+  eq(question_sign_hl, "RevoirQuestion", "a question sign uses RevoirQuestion")
+  store.delete(question_comment.id)
+
   -- Long comments wrap to the pane instead of running off it, and a token
   -- wider than the box is split rather than overflowing.
   local wrap_buf = vim.api.nvim_create_buf(false, true)
@@ -256,7 +270,7 @@ return function(t)
     { id = "d", file = "src/a.lua", line = 40, side = "new", scope = "staged", text = "collapsed" },
     { id = "e", file = "src/a.lua", line = 10, side = "new", scope = "staged", text = "ranged", end_line = 12 },
   }
-  local runs, hidden = fugitive.positions(status, fug_comments)
+  local runs, hidden, question_rows = fugitive.positions(status, fug_comments)
   local by_id = {}
   for _, run in ipairs(runs) do
     by_id[run.comment.id] = run
@@ -268,6 +282,7 @@ return function(t)
   eq(by_id.e.last_row, 7, "range ends on its last visible line")
   eq(hidden[3], 1, "collapsed hunk counts on the file entry")
   eq(hidden[13], nil, "a visible file comment is not counted as hidden")
+  eq(question_rows[3], nil, "a collapsed change is not a question row")
 
   -- A selection maps to file lines only when every selected row shares one
   -- file, scope, and side.
@@ -326,6 +341,52 @@ return function(t)
   eq(entry_count, true, "collapsed count rides along with the file comment")
   store.delete(file_comment.id)
   store.delete(collapsed_comment.id)
+
+  -- A collapsed hunk holding only questions signs ? on the entry line; adding
+  -- a change next to it brings the count sign back. Explicit positions, so
+  -- comments other specs left in the store do not pad the entry's count.
+  local function entry_sign()
+    local text, hl
+    for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(fug_buf, ns, 0, -1, { details = true })) do
+      if mark[2] == 3 and mark[4].sign_text then
+        text = mark[4].sign_text:gsub("%s+$", "")
+        hl = mark[4].sign_hl_group
+      end
+    end
+    return text, hl
+  end
+  local collapsed_question = {
+    id = "q",
+    file = "src/a.lua",
+    line = 40,
+    side = "new",
+    scope = "staged",
+    text = "collapsed question?",
+    kind = "question",
+  }
+  local q_runs, q_hidden, q_rows = fugitive.positions(status, { collapsed_question })
+  eq(q_hidden[3], 1, "the collapsed question counts on the entry line")
+  eq(q_rows[3], true, "an entry holding only a question is a question row")
+  marks.render_fugitive(fug_buf, status, q_runs, q_hidden, q_rows)
+  local entry_sign_text, entry_sign_hl = entry_sign()
+  eq(entry_sign_text, "?", "a collapsed question signs ? on the entry line")
+  eq(entry_sign_hl, "RevoirQuestion", "a collapsed question uses RevoirQuestion")
+
+  local collapsed_change = {
+    id = "c2",
+    file = "src/a.lua",
+    line = 41,
+    side = "new",
+    scope = "staged",
+    text = "collapsed change",
+  }
+  local m_runs, m_hidden, m_rows = fugitive.positions(status, { collapsed_question, collapsed_change })
+  eq(m_hidden[3], 2, "both collapsed comments count on the entry line")
+  eq(m_rows[3], nil, "a mixed entry is not a question row")
+  marks.render_fugitive(fug_buf, status, m_runs, m_hidden, m_rows)
+  entry_sign_text, entry_sign_hl = entry_sign()
+  eq(entry_sign_text, "2", "a mixed collapsed entry keeps the count sign")
+  eq(entry_sign_hl, "RevoirComment", "a mixed collapsed entry uses the count highlight")
 
   -- The status buffer resolves to its own source, and the cursor maps back to a
   -- real file line with a scope.

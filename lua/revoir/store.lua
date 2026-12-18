@@ -98,6 +98,8 @@ end
 ---  `unstaged`, ...). The same file and line can exist in two scopes with
 ---  different content, so scope is part of a comment's identity.
 ---@field text string
+---@field kind? "question" nil is a change the agent must apply; "question" asks
+---  for the agent's opinion and must not be applied as a change
 ---@field excerpt? string text of the comment's first line when it was written;
 ---  nil for a file comment, an old-side line, and a scope with no file to read.
 ---  `send` compares it against the same slice before sending to catch a line
@@ -110,6 +112,17 @@ end
 
 ---@type table<string, RevoirComment[]>
 M.comments = {}
+
+---Tag a question comment carries in lists and payloads, trailing space
+---included so callers can interpolate it directly.
+M.question_tag = "[question] "
+
+---True when `comment` asks for an opinion instead of directing a change.
+---@param comment? RevoirComment
+---@return boolean
+function M.is_question(comment)
+  return comment ~= nil and comment.kind == "question"
+end
 
 local id_counter = 0 ---@type number
 local loaded = false
@@ -730,8 +743,10 @@ end
 ---@param side? "old"|"new"
 ---@param end_line? number last line of a multi-line comment; nil for a single line
 ---@param scope? string source-defined slice the comment belongs to
+---@param kind? "question"|"change" "question" asks for an opinion; anything
+---  else is a change. Only a question is stored, so existing stores stay valid.
 ---@return RevoirComment
-function M.add(file, line, text, side, end_line, scope)
+function M.add(file, line, text, side, end_line, scope, kind)
   M.comments[file] = M.comments[file] or {}
   id_counter = id_counter + 1
   local comment = {
@@ -742,6 +757,7 @@ function M.add(file, line, text, side, end_line, scope)
     side = side or "new",
     scope = scope,
     text = text,
+    kind = kind == "question" and "question" or nil,
   }
   -- Capture the anchor now: only a new-side line over the working tree or the
   -- index can be read back later. A range records its first and last line, so
@@ -860,12 +876,17 @@ end
 
 ---@param id string
 ---@param text string
+---@param kind? "question"|"change" nil keeps the comment's kind; "question"
+---  makes it a question, anything else makes it a change again
 ---@return boolean
-function M.update(id, text)
+function M.update(id, text, kind)
   for _, list in pairs(M.comments) do
     for _, comment in ipairs(list) do
       if comment.id == id then
         comment.text = text
+        if kind ~= nil then
+          comment.kind = kind == "question" and "question" or nil
+        end
         remember(text)
         persist()
         return true

@@ -1,5 +1,7 @@
 local M = { name = "fugitive" }
 
+local store = require("revoir.store")
+
 ---Signature of the last render per buffer. Re-deriving positions is cheap (one
 ---pass over the buffer), but rewriting extmarks on every cursor move is not, so
 ---the marks are only redrawn when a derived position actually changed.
@@ -185,6 +187,7 @@ end
 ---@param comments RevoirComment[]
 ---@return { comment: RevoirComment, row: number, last_row: number }[] runs
 ---@return table<number, number> hidden line comments per entry row (0-based)
+---@return table<number, boolean> entry rows whose hidden comments are all questions
 function M.positions(lines, comments)
   ---@param file string
   ---@param scope string|nil
@@ -250,30 +253,45 @@ function M.positions(lines, comments)
   end)
 
   local hidden = {}
+  local mixed_rows = {}
   for _, comment in ipairs(comments) do
     if comment.line > 0 and not drawn[comment.id] then
       local row = entry_rows[key(comment.file, comment.scope)] or file_rows[comment.file]
       if row then
         hidden[row] = (hidden[row] or 0) + 1
+        if not store.is_question(comment) then
+          mixed_rows[row] = true
+        end
       end
     end
   end
+  local question_rows = {}
+  for row in pairs(hidden) do
+    if not mixed_rows[row] then
+      question_rows[row] = true
+    end
+  end
 
-  return out, hidden
+  return out, hidden, question_rows
 end
 
----Identity of a render: the run rows plus the hidden counts. Two derivations
----with the same signature draw the same marks.
+---Identity of a render: the run rows plus kind, text, and the hidden counts.
+---Two derivations with the same signature draw the same marks.
 ---@param runs { comment: RevoirComment, row: number, last_row: number }[]
 ---@param hidden table<number, number>
+---@param question_rows? table<number, boolean>
 ---@return string
-local function signature(runs, hidden)
+local function signature(runs, hidden, question_rows)
   local parts = {}
   for _, run in ipairs(runs) do
-    table.insert(parts, string.format("%s@%d-%d", run.comment.id, run.row, run.last_row))
+    local kind = store.is_question(run.comment) and "?" or ""
+    table.insert(parts, string.format("%s%s@%d-%d:%s", run.comment.id, kind, run.row, run.last_row, run.comment.text))
   end
   for row, count in pairs(hidden) do
     table.insert(parts, string.format("h%d=%d", row, count))
+  end
+  for row in pairs(question_rows or {}) do
+    table.insert(parts, "q" .. row)
   end
   table.sort(parts)
   return table.concat(parts, ",")
@@ -286,9 +304,9 @@ function M.refresh(bufnr)
     return
   end
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  local runs, hidden = M.positions(lines, require("revoir.store").get_all())
-  rendered[bufnr] = signature(runs, hidden)
-  require("revoir.marks").render_fugitive(bufnr, lines, runs, hidden)
+  local runs, hidden, question_rows = M.positions(lines, store.get_all())
+  rendered[bufnr] = signature(runs, hidden, question_rows)
+  require("revoir.marks").render_fugitive(bufnr, lines, runs, hidden, question_rows)
 end
 
 ---Redraw only when the derived positions changed. Hunk expansion, collapse, and
@@ -300,13 +318,13 @@ function M.refresh_if_changed(bufnr)
     return
   end
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  local runs, hidden = M.positions(lines, require("revoir.store").get_all())
-  local key = signature(runs, hidden)
+  local runs, hidden, question_rows = M.positions(lines, store.get_all())
+  local key = signature(runs, hidden, question_rows)
   if rendered[bufnr] == key then
     return
   end
   rendered[bufnr] = key
-  require("revoir.marks").render_fugitive(bufnr, lines, runs, hidden)
+  require("revoir.marks").render_fugitive(bufnr, lines, runs, hidden, question_rows)
 end
 
 ---Row (1-based) showing a comment, exact line preferred over the file entry.
