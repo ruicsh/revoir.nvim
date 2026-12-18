@@ -72,6 +72,13 @@ jobs:
             neovim: "stable"
     steps:
       - uses: actions/checkout@v4
+      # action-setup-vim extracts the Windows zip with a bare `unzip`, which
+      # is not on the windows-2025 image's PATH. Git for Windows ships one.
+      - name: Put Git's unzip on PATH (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "C:\Program Files\Git\usr\bin" >> $env:GITHUB_PATH
       - name: Install Neovim (${{ matrix.neovim }})
         uses: rhysd/action-setup-vim@v1
         with:
