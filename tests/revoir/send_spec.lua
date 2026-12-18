@@ -146,6 +146,70 @@ return function(t)
   assert(not only_md:find("Apply each one to the code", 1, true), "an all-question header never says apply")
   store.clear()
 
+  -- Context is tagged and the header tells the agent to use it as background:
+  -- neither apply it nor answer it. An all-context send is headed as context.
+  store.add("anchored.lua", 1, "apply this change")
+  store.add("anchored.lua", 2, "mobile v1 sends no session_id", "new", nil, nil, "context")
+  local context_md = send.generate_markdown()
+  assert(
+    context_md:find("Comments and context from a code review. Apply each change comment to the code", 1, true),
+    "a mixed header separates applying from background context"
+  )
+  assert(
+    context_md:find(
+      "use each comment tagged [context] as background only and do not change the code or answer for those",
+      1,
+      true
+    ),
+    "a mixed header keeps context out of applying and answering"
+  )
+  assert(context_md:find("[context] `anchored.lua:2`", 1, true), "the context item is tagged")
+  send.to_sidekick()
+  assert(sent:find("[context] ", 1, true), "the sidekick chunk tags the context too")
+  eq(store.count(), 0, "sending clears the context comments")
+
+  store.add("anchored.lua", 1, "only context", "new", nil, nil, "context")
+  local only_context_md = send.generate_markdown()
+  assert(
+    only_context_md:find("Context from a code review. Use each one as background only", 1, true),
+    "an all-context header asks for background use, not changes or answers"
+  )
+  assert(not only_context_md:find("Apply each one to the code", 1, true), "an all-context header never says apply")
+  assert(not only_context_md:find("Answer each one", 1, true), "an all-context header never says answer")
+  store.clear()
+
+  -- Questions with context (and no change) answer the questions and treat
+  -- the context as background; nothing is applied.
+  store.add("anchored.lua", 1, "mobile v1 sends no session_id", "new", nil, nil, "context")
+  store.add("anchored.lua", 2, "what do you think?", "new", nil, nil, "question")
+  local qc_md = send.generate_markdown()
+  assert(
+    qc_md:find(
+      "Questions and context from a code review. Answer each comment tagged [question] and do not change the code for those; use each comment tagged [context] as background only and do not change the code or answer for those; do not review the code.",
+      1,
+      true
+    ),
+    "a questions-and-context header answers questions and keeps context as background"
+  )
+  assert(qc_md:find("[context] `anchored.lua:1`", 1, true), "the context item is tagged beside a question")
+  assert(qc_md:find("[question] `anchored.lua:2`", 1, true), "the question item is tagged beside context")
+  store.clear()
+
+  -- All three kinds state all three obligations in one header.
+  store.add("anchored.lua", 1, "apply this change")
+  store.add("anchored.lua", 2, "what do you think?", "new", nil, nil, "question")
+  store.add("anchored.lua", 3, "mobile v1 sends no session_id", "new", nil, nil, "context")
+  local all_kinds_md = send.generate_markdown()
+  assert(
+    all_kinds_md:find(
+      "Comments, questions, and context from a code review. Apply each change comment to the code; answer each comment tagged [question] and do not change the code for those; use each comment tagged [context] as background only and do not change the code or answer for those; do not review the code.",
+      1,
+      true
+    ),
+    "an all-kinds header applies changes, answers questions, and keeps context as background"
+  )
+  store.clear()
+
   -- Comments from two commits name both heads, without claiming the current
   -- branch for the older one.
   vim.fn.writefile({ "v1" }, repo .. "/head-anchor.lua")

@@ -34,11 +34,19 @@ function M.has_sink()
   return opts.sink ~= nil
 end
 
+---Uppercase the first character of `text`.
+---@param text string
+---@return string
+local function capitalize(text)
+  return text:sub(1, 1):upper() .. text:sub(2)
+end
+
 ---Explain `~` only when an old-side comment is present: inline diffs cannot
 ---produce one, and the clause is noise there. The first sentence says what to
 ---do with the list: without it an agent reads the comments as a review request
 ---and answers with a review instead of changing the code. A question comment
 ---inverts that for its item only: the header says to answer it, not apply it.
+---Context inverts it further: background to use, neither applied nor answered.
 ---When more than one comment is sent and any carries a quote, name the quote
 ---as the anchor: an earlier edit can move the line a later reference points
 ---at. The rest of the header names the state the line numbers refer to, so
@@ -46,13 +54,16 @@ end
 ---@param all RevoirComment[]
 ---@return string
 local function header(all)
-  local heads, seen, quoted, questions, has_old = {}, {}, false, 0, false
+  local heads, seen, quoted, questions, contexts, has_old = {}, {}, false, 0, 0, false
   for _, comment in ipairs(all) do
     if (comment.side or "new") == "old" then
       has_old = true
     end
     if store.is_question(comment) then
       questions = questions + 1
+    end
+    if store.is_context(comment) then
+      contexts = contexts + 1
     end
     if comment.excerpt then
       quoted = true
@@ -62,24 +73,58 @@ local function header(all)
       table.insert(heads, comment.head)
     end
   end
-  -- A question asks for an opinion, not a change: say so in the header and
-  -- tag each one, so a mixed send never reads as all-directives.
+  -- A question asks for an opinion, not a change, and context is background
+  -- only: say so in the header and tag each one, so a mixed send never reads
+  -- as all-directives.
   local old_side = has_old and " (`~` = old side)" or ""
-  local first
-  if #all > 0 and questions == #all then
-    first = string.format(
-      "Questions from a code review%s. Answer each one; do not change the code for them and do not review the code.",
-      old_side
-    )
-  elseif questions > 0 then
-    first = string.format(
-      "Comments and questions from a code review%s. Apply each change comment to the code; answer each comment tagged [question] and do not change the code for those; do not review the code.",
-      old_side
-    )
-  else
-    first =
-      string.format("Comments from a code review%s. Apply each one to the code; do not review the code.", old_side)
+  local changes = #all - questions - contexts
+  -- One directive per kind present: the plain wording when every comment is
+  -- that kind, the tagged wording in a mixed send. The noun phrase lists the
+  -- kinds present, so a mixed header names each obligation it then states.
+  local directives = {
+    {
+      noun = "comments",
+      count = changes,
+      all = "apply each one to the code",
+      some = "apply each change comment to the code",
+    },
+    {
+      noun = "questions",
+      count = questions,
+      all = "answer each one; do not change the code for them",
+      some = "answer each comment tagged [question] and do not change the code for those",
+    },
+    {
+      noun = "context",
+      count = contexts,
+      all = "use each one as background only; do not change the code for them, do not answer them",
+      some = "use each comment tagged [context] as background only and do not change the code or answer for those",
+    },
+  }
+  local nouns, clauses = {}, {}
+  for _, directive in ipairs(directives) do
+    if directive.count > 0 then
+      table.insert(nouns, directive.noun)
+      table.insert(clauses, directive.count == #all and directive.all or directive.some)
+    end
   end
+  if #nouns == 0 then
+    nouns = { "comments" }
+    clauses = { "apply each one to the code" }
+  end
+  local noun_text = nouns[1]
+  if #nouns == 2 then
+    noun_text = nouns[1] .. " and " .. nouns[2]
+  elseif #nouns == 3 then
+    noun_text = nouns[1] .. ", " .. nouns[2] .. ", and " .. nouns[3]
+  end
+  clauses[1] = capitalize(clauses[1])
+  local first = string.format(
+    "%s from a code review%s. %s; do not review the code.",
+    capitalize(noun_text),
+    old_side,
+    table.concat(clauses, "; ")
+  )
   local anchor = ""
   if #all > 1 and quoted then
     anchor =
@@ -357,13 +402,7 @@ function M.generate_markdown(all)
   for i, comment in ipairs(all) do
     table.insert(
       lines,
-      string.format(
-        "%d. %s`%s`%s",
-        i,
-        store.is_question(comment) and store.question_tag or "",
-        location.format(comment),
-        ref_suffix(comment, cache)
-      )
+      string.format("%d. %s`%s`%s", i, store.tag(comment), location.format(comment), ref_suffix(comment, cache))
     )
     -- Indent the body so the item stays one markdown list item.
     for _, body in ipairs(indented(comment.text)) do
@@ -447,8 +486,9 @@ local function payload_text(all)
   local lines = { { { header(all) } }, {} }
   for i, comment in ipairs(all) do
     local ref = { { string.format("%d. ", i) } }
-    if store.is_question(comment) then
-      table.insert(ref, { store.question_tag })
+    local tag = store.tag(comment)
+    if tag ~= "" then
+      table.insert(ref, { tag })
     end
     -- `mention` calls an internal sidekick module; a signature change there
     -- must degrade to the plain form, not raise out of `to_sidekick`.

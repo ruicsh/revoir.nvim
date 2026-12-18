@@ -22,13 +22,8 @@ local separator = "--- payload ---"
 ---@param width number
 ---@return string
 local function checklist_line(comment, index, chosen, width)
-  local prefix = string.format(
-    "[%s] %d. %s`%s` ",
-    chosen and "x" or " ",
-    index,
-    store.is_question(comment) and store.question_tag or "",
-    location.format(comment)
-  )
+  local prefix =
+    string.format("[%s] %d. %s`%s` ", chosen and "x" or " ", index, store.tag(comment), location.format(comment))
   local text = comment.text:gsub("\n", " ")
   local available = width - vim.fn.strdisplaywidth(prefix)
   if available < 1 then

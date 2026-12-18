@@ -113,8 +113,8 @@ return function(t)
   popup_keys("<Esc>")
   popup.setup({})
 
-  -- <C-a> toggles question mode: the title names the mode, submit hands the
-  -- kind back, and opening on a question starts in it.
+  -- <C-a> cycles change, question, context: the title names the mode, submit
+  -- hands the kind back, and opening on a question or context starts in it.
   local kind_result, kind_text
   popup.open(nil, function(text, kind)
     kind_text, kind_result = text, kind
@@ -128,9 +128,15 @@ return function(t)
   vim.api.nvim_buf_set_lines(question_buf, 0, -1, false, { "worth asking?" })
   popup_keys("<C-a>")
   assert(question_title():find("Question", 1, true), "<C-a> retitles the popup as a question")
+  popup_keys("<C-a>")
+  assert(question_title():find("Context", 1, true), "<C-a> again retitles the popup as context")
+  popup_keys("<C-a>")
+  assert(question_title():find("Comment", 1, true), "<C-a> a third time cycles back to a change")
+  popup_keys("<C-a>")
+  popup_keys("<C-a>")
   popup_keys("<C-s>")
-  eq(kind_text, "worth asking?", "submitting a question passes its text")
-  eq(kind_result, "question", "submitting a toggled popup passes the question kind")
+  eq(kind_text, "worth asking?", "submitting a context passes its text")
+  eq(kind_result, "context", "submitting a cycled popup passes the context kind")
 
   kind_result = nil
   popup.open("again?", function(_, kind)
@@ -139,14 +145,25 @@ return function(t)
   question_win = vim.api.nvim_get_current_win()
   assert(question_title():find("Question", 1, true), "opening on a question starts in question mode")
   popup_keys("<C-a>")
-  assert(question_title():find("Comment", 1, true), "toggling again returns to a change")
+  assert(question_title():find("Context", 1, true), "cycling a question again lands on context")
+  popup_keys("<C-a>")
+  assert(question_title():find("Comment", 1, true), "cycling again returns to a change")
   popup_keys("<C-s>")
-  eq(kind_result, "change", "a toggled-back popup submits as a change")
+  eq(kind_result, "change", "a cycled-back popup submits as a change")
 
-  popup.setup({ question = false })
+  kind_result = nil
+  popup.open("background only", function(_, kind)
+    kind_result = kind
+  end, {}, nil, "context")
+  question_win = vim.api.nvim_get_current_win()
+  assert(question_title():find("Context", 1, true), "opening on context starts in context mode")
+  popup_keys("<C-s>")
+  eq(kind_result, "context", "an opened context popup submits as context")
+
+  popup.setup({ toggle_kind = false })
   popup.open(nil, function() end, {})
   local no_toggle_buf = vim.api.nvim_get_current_buf()
-  eq(popup_has_map(no_toggle_buf, "<C-a>"), false, "question = false disables the toggle key")
+  eq(popup_has_map(no_toggle_buf, "<C-a>"), false, "toggle_kind = false disables the toggle key")
   popup_keys("<Esc>")
   popup.setup({})
 

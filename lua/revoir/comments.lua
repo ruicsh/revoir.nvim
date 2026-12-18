@@ -80,7 +80,7 @@ local function comment_at_cursor()
 end
 
 ---Add a comment on the cursor line.
----@param kind? "question"|"change" kind the popup opens in; nil is a change
+---@param kind? "question"|"context"|"change" kind the popup opens in; nil is a change
 function M.add_at_cursor(kind)
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
@@ -138,7 +138,7 @@ end
 ---cursor.
 ---@param first? number 1-based first line of the range
 ---@param last? number 1-based last line of the range
----@param kind? "question"|"change" kind the popup opens in; nil keeps a new
+---@param kind? "question"|"context"|"change" kind the popup opens in; nil keeps a new
 ---  note a change and reopens an existing note in its own kind
 function M.note(first, last, kind)
   local source = sources.resolve()
@@ -230,7 +230,7 @@ end
 ---buffer rows never leak into the store.
 ---@param first? number explicit first line; defaults to the visual selection
 ---@param last? number explicit last line
----@param kind? "question"|"change" kind the popup opens in; nil keeps a new
+---@param kind? "question"|"context"|"change" kind the popup opens in; nil keeps a new
 ---  comment a change and reopens an overlapped note in its own kind
 function M.add_range(first, last, kind)
   local source = sources.resolve()
@@ -486,12 +486,7 @@ function M.list()
   local items = {}
   for _, comment in ipairs(all) do
     table.insert(items, {
-      display = string.format(
-        "%s%s - %s",
-        store.is_question(comment) and store.question_tag or "",
-        location.format(comment),
-        comment.text
-      ),
+      display = string.format("%s%s - %s", store.tag(comment), location.format(comment), comment.text),
       comment = comment,
     })
   end

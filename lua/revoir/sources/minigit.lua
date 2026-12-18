@@ -525,7 +525,8 @@ end
 ---@param ctx RevoirMiniGitCtx
 ---@return { comment: RevoirComment, row: number, last_row: number }[] runs
 ---@return table<number, number> hidden line comments per anchor row (0-based)
----@return table<number, boolean> anchor rows whose hidden comments are all questions
+---@return table<number, string> anchor rows whose hidden comments are all one
+---  non-change kind, mapped to that kind ("question" or "context")
 function M.positions(lines, comments, ctx)
   ---@param file string
   ---@param scope string|nil
@@ -587,43 +588,47 @@ function M.positions(lines, comments, ctx)
   end)
 
   local hidden = {}
+  local row_kinds = {}
   local mixed_rows = {}
   for _, comment in ipairs(comments) do
     if comment.line > 0 and not drawn[comment.id] then
       local row = entry_rows[key(comment.file, comment.scope)] or file_rows[comment.file]
       if row then
         hidden[row] = (hidden[row] or 0) + 1
-        if not store.is_question(comment) then
+        local kind = comment.kind or "change"
+        if row_kinds[row] == nil then
+          row_kinds[row] = kind
+        elseif row_kinds[row] ~= kind then
           mixed_rows[row] = true
         end
       end
     end
   end
-  local question_rows = {}
-  for row in pairs(hidden) do
-    if not mixed_rows[row] then
-      question_rows[row] = true
+  local hidden_kinds = {}
+  for row, kind in pairs(row_kinds) do
+    if not mixed_rows[row] and kind ~= "change" then
+      hidden_kinds[row] = kind
     end
   end
 
-  return out, hidden, question_rows
+  return out, hidden, hidden_kinds
 end
 
 ---@param runs { comment: RevoirComment, row: number, last_row: number }[]
 ---@param hidden table<number, number>
----@param question_rows? table<number, boolean>
+---@param hidden_kinds? table<number, string>
 ---@return string
-local function signature(runs, hidden, question_rows)
+local function signature(runs, hidden, hidden_kinds)
   local parts = {}
   for _, run in ipairs(runs) do
-    local kind = store.is_question(run.comment) and "?" or ""
+    local kind = store.sign(run.comment)
     table.insert(parts, string.format("%s%s@%d-%d:%s", run.comment.id, kind, run.row, run.last_row, run.comment.text))
   end
   for row, count in pairs(hidden) do
     table.insert(parts, string.format("h%d=%d", row, count))
   end
-  for row in pairs(question_rows or {}) do
-    table.insert(parts, "q" .. row)
+  for row, kind in pairs(hidden_kinds or {}) do
+    table.insert(parts, string.format("k%d=%s", row, kind))
   end
   table.sort(parts)
   return table.concat(parts, ",")
@@ -640,9 +645,9 @@ function M.refresh(bufnr)
     return
   end
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  local runs, hidden, question_rows = M.positions(lines, store.get_all(), ctx)
-  rendered[bufnr] = signature(runs, hidden, question_rows)
-  require("revoir.marks").render_runs(bufnr, lines, runs, hidden, question_rows)
+  local runs, hidden, hidden_kinds = M.positions(lines, store.get_all(), ctx)
+  rendered[bufnr] = signature(runs, hidden, hidden_kinds)
+  require("revoir.marks").render_runs(bufnr, lines, runs, hidden, hidden_kinds)
 end
 
 ---Redraw only when the derived positions changed.
@@ -656,13 +661,13 @@ function M.refresh_if_changed(bufnr)
     return
   end
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  local runs, hidden, question_rows = M.positions(lines, store.get_all(), ctx)
-  local key = signature(runs, hidden, question_rows)
+  local runs, hidden, hidden_kinds = M.positions(lines, store.get_all(), ctx)
+  local key = signature(runs, hidden, hidden_kinds)
   if rendered[bufnr] == key then
     return
   end
   rendered[bufnr] = key
-  require("revoir.marks").render_runs(bufnr, lines, runs, hidden, question_rows)
+  require("revoir.marks").render_runs(bufnr, lines, runs, hidden, hidden_kinds)
 end
 
 ---Row (1-based) showing a comment, exact line preferred over the file anchor.

@@ -98,8 +98,10 @@ end
 ---  `unstaged`, ...). The same file and line can exist in two scopes with
 ---  different content, so scope is part of a comment's identity.
 ---@field text string
----@field kind? "question" nil is a change the agent must apply; "question" asks
----  for the agent's opinion and must not be applied as a change
+---@field kind? "question"|"context" nil is a change the agent must apply;
+---  "question" asks for the agent's opinion and must not be applied as a
+---  change; "context" is background to use while applying the rest, neither
+---  applied as a change nor answered
 ---@field excerpt? string text of the comment's first line when it was written;
 ---  nil for a file comment, an old-side line, and a scope with no file to read.
 ---  `send` compares it against the same slice before sending to catch a line
@@ -117,11 +119,87 @@ M.comments = {}
 ---included so callers can interpolate it directly.
 M.question_tag = "[question] "
 
+---Tag a context comment carries in lists and payloads, trailing space
+---included so callers can interpolate it directly.
+M.context_tag = "[context] "
+
 ---True when `comment` asks for an opinion instead of directing a change.
 ---@param comment? RevoirComment
 ---@return boolean
 function M.is_question(comment)
   return comment ~= nil and comment.kind == "question"
+end
+
+---True when `comment` is background to use, neither a change nor a question.
+---@param comment? RevoirComment
+---@return boolean
+function M.is_context(comment)
+  return comment ~= nil and comment.kind == "context"
+end
+
+---The payload tag for a comment's kind, or an empty string for a change.
+---@param comment RevoirComment
+---@return string
+function M.tag(comment)
+  if M.is_question(comment) then
+    return M.question_tag
+  end
+  if M.is_context(comment) then
+    return M.context_tag
+  end
+  return ""
+end
+
+---Gutter sign for a kind: a change directs, a question asks, and context
+---informs. A nil kind is a change.
+---@param kind? string
+---@return string
+function M.kind_sign(kind)
+  if kind == "question" then
+    return "?"
+  end
+  if kind == "context" then
+    return "i"
+  end
+  return "●"
+end
+
+---Gutter sign for a comment's kind.
+---@param comment RevoirComment
+---@return string
+function M.sign(comment)
+  return M.kind_sign(comment.kind)
+end
+
+---Highlight group for a kind's sign. A nil kind is a change.
+---@param kind? string
+---@return string
+function M.kind_sign_hl(kind)
+  if kind == "question" then
+    return "RevoirQuestion"
+  end
+  if kind == "context" then
+    return "RevoirContext"
+  end
+  return "RevoirComment"
+end
+
+---Highlight group for a comment's kind sign.
+---@param comment RevoirComment
+---@return string
+function M.sign_hl(comment)
+  return M.kind_sign_hl(comment.kind)
+end
+
+---The kind worth storing for `kind`, or nil for a change (the default), so
+---stores written before a kind existed stay valid.
+---@param kind? string
+---@return "question"|"context"|nil
+local function stored_kind(kind)
+  if kind == "question" or kind == "context" then
+    return kind
+  end
+  return nil
 end
 
 local id_counter = 0 ---@type number
@@ -743,8 +821,9 @@ end
 ---@param side? "old"|"new"
 ---@param end_line? number last line of a multi-line comment; nil for a single line
 ---@param scope? string source-defined slice the comment belongs to
----@param kind? "question"|"change" "question" asks for an opinion; anything
----  else is a change. Only a question is stored, so existing stores stay valid.
+---@param kind? "question"|"context"|"change" "question" asks for an opinion
+---  and "context" is background only; anything else is a change. Only a
+---  question or context kind is stored, so existing stores stay valid.
 ---@return RevoirComment
 function M.add(file, line, text, side, end_line, scope, kind)
   M.comments[file] = M.comments[file] or {}
@@ -757,7 +836,7 @@ function M.add(file, line, text, side, end_line, scope, kind)
     side = side or "new",
     scope = scope,
     text = text,
-    kind = kind == "question" and "question" or nil,
+    kind = stored_kind(kind),
   }
   -- Capture the anchor now: only a new-side line over the working tree or the
   -- index can be read back later. A range records its first and last line, so
@@ -876,8 +955,8 @@ end
 
 ---@param id string
 ---@param text string
----@param kind? "question"|"change" nil keeps the comment's kind; "question"
----  makes it a question, anything else makes it a change again
+---@param kind? "question"|"context"|"change" nil keeps the comment's kind;
+---  "question" or "context" sets that kind, anything else makes it a change again
 ---@return boolean
 function M.update(id, text, kind)
   for _, list in pairs(M.comments) do
@@ -885,7 +964,7 @@ function M.update(id, text, kind)
       if comment.id == id then
         comment.text = text
         if kind ~= nil then
-          comment.kind = kind == "question" and "question" or nil
+          comment.kind = stored_kind(kind)
         end
         remember(text)
         persist()

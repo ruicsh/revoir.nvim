@@ -165,4 +165,13 @@ return function(t)
   store.update(asked.id, "better edited?")
   eq(store.get_at_line("src/a.lua", 30, "new").kind, "question", "an update without a kind keeps it")
   store.delete(asked.id)
+
+  -- Context keeps its kind the same way, and cycling back to a change clears it.
+  local noted = store.add("src/a.lua", 32, "deployed clients expect this shape", "new", nil, nil, "context")
+  eq(noted.kind, "context", "a context comment keeps its kind")
+  store.update(noted.id, "deployed clients expect this shape")
+  eq(store.get_at_line("src/a.lua", 32, "new").kind, "context", "an update without a kind keeps context")
+  store.update(noted.id, "deployed clients expect this shape", "change")
+  eq(store.get_at_line("src/a.lua", 32, "new").kind, nil, "cycling back to a change clears context")
+  store.delete(noted.id)
 end

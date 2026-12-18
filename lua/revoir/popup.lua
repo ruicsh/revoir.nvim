@@ -22,14 +22,14 @@ local dim_priority = 200
 ---@field next_history string|false
 ---@field reference string|false
 ---@field preview string|false
----@field question string|false
+---@field toggle_kind string|false
 
 ---@class RevoirPopupKeysOpt
 ---@field prev_history? string|false
 ---@field next_history? string|false
 ---@field reference? string|false
 ---@field preview? string|false
----@field question? string|false
+---@field toggle_kind? string|false
 
 ---@type RevoirPopupKeys
 local defaults = {
@@ -37,7 +37,7 @@ local defaults = {
   next_history = "<C-n>",
   reference = "<C-f>",
   preview = "<C-w>",
-  question = "<C-a>",
+  toggle_kind = "<C-a>",
 }
 
 ---@type RevoirPopupKeys
@@ -92,25 +92,20 @@ end
 ---reaching the end restores the draft that was in the buffer before the first
 ---step.
 ---@param initial_text? string
----@param callback fun(text: string|nil, kind: "question"|"change")
+---@param callback fun(text: string|nil, kind: "question"|"context"|"change")
 ---@param history? string[] past comment texts, newest first
 ---@param preview? { label: string, first: number, last?: number, mark?: boolean }
 ---`label` titles the code preview, `first`/`last` are the commented buffer rows,
 ---and `mark = false` shows the context without highlighting the rows.
----@param kind? "question"|"change" starts as a question; the question key
----  toggles between asking for an opinion and directing a change
+---@param kind? "question"|"context"|"change" starts in that kind; the
+---  toggle_kind key cycles change, question, context
 function M.open(initial_text, callback, history, preview, kind)
   local prev_win = vim.api.nvim_get_current_win()
   local source_buf = vim.api.nvim_get_current_buf()
   history = history or {}
-  local is_question = kind == "question"
-
-  ---The kind to hand to the callback: a question, or an explicit change (so
-  ---an edit that toggles a question back clears its stored kind).
-  ---@return "question"|"change"
-  local function current_kind()
-    return is_question and "question" or "change"
-  end
+  local mode_titles = { change = "Comment", context = "Context", question = "Question" }
+  local mode = mode_titles[kind] and kind or "change"
+  local kind_cycle = { "change", "question", "context" }
 
   local width = math.min(100, math.max(20, vim.o.columns - 4))
   local height = 10
@@ -119,8 +114,8 @@ function M.open(initial_text, callback, history, preview, kind)
 
   local history_key = config.prev_history
   local hints = { "<C-s> submit" }
-  if config.question and config.question ~= "" then
-    table.insert(hints, config.question .. " question")
+  if config.toggle_kind and config.toggle_kind ~= "" then
+    table.insert(hints, config.toggle_kind .. " kind")
   end
   if #history > 0 and history_key and history_key ~= "" then
     table.insert(hints, history_key .. " history")
@@ -131,7 +126,7 @@ function M.open(initial_text, callback, history, preview, kind)
 
   ---@return string
   local function popup_title()
-    return (is_question and " Question (" or " Comment (") .. table.concat(hints, ", ") .. ") "
+    return " " .. mode_titles[mode] .. " (" .. table.concat(hints, ", ") .. ") "
   end
 
   local title = popup_title()
@@ -468,7 +463,7 @@ function M.open(initial_text, callback, history, preview, kind)
   local function submit()
     local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
     local text = table.concat(lines, "\n"):gsub("%s+$", "")
-    local submitted_kind = current_kind()
+    local submitted_kind = mode
     close_window()
     if text ~= "" then
       callback(text, submitted_kind)
@@ -479,15 +474,21 @@ function M.open(initial_text, callback, history, preview, kind)
 
   ---Close the popup and pass nil to the callback.
   local function cancel()
-    local cancelled_kind = current_kind()
+    local cancelled_kind = mode
     close_window()
     callback(nil, cancelled_kind)
   end
 
-  ---Toggle between a change the agent must apply and a question asking for
-  ---its opinion. The title is the mode, so the toggle never needs a menu.
-  local function toggle_question()
-    is_question = not is_question
+  ---Cycle change, question, context: a change the agent must apply, a
+  ---question asking for its opinion, context background to use only. The
+  ---title is the mode, so the cycle never needs a menu.
+  local function cycle_kind()
+    for i, name in ipairs(kind_cycle) do
+      if mode == name then
+        mode = kind_cycle[i % #kind_cycle + 1]
+        break
+      end
+    end
     local next_config = vim.tbl_extend("force", win_config, { title = popup_title() })
     vim.api.nvim_win_set_config(win, next_config)
   end
@@ -504,11 +505,11 @@ function M.open(initial_text, callback, history, preview, kind)
         return
       end
       close_window()
-      callback(nil, current_kind())
+      callback(nil, mode)
     end,
   })
 
-  ---@param key "prev_history"|"next_history"|"reference"|"preview"|"question" a `RevoirPopupKeys` field name
+  ---@param key "prev_history"|"next_history"|"reference"|"preview"|"toggle_kind" a `RevoirPopupKeys` field name
   ---@param rhs string|fun()
   ---@param desc string
   local function map(key, rhs, desc)
@@ -527,7 +528,7 @@ function M.open(initial_text, callback, history, preview, kind)
   end, "Newer comment")
   map("reference", insert_reference, "Insert a file reference")
   map("preview", toggle_preview, "Browse the code preview")
-  map("question", toggle_question, "Toggle question")
+  map("toggle_kind", cycle_kind, "Cycle comment kind")
   vim.keymap.set({ "i", "n" }, "<C-s>", submit, { buffer = buf, noremap = true })
   vim.keymap.set("n", "<CR>", submit, { buffer = buf, noremap = true })
   vim.keymap.set("n", "<Esc>", cancel, { buffer = buf, noremap = true })

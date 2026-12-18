@@ -34,6 +34,8 @@ Features:
 - Comments stored per repository and branch
 - Question comments that ask for an opinion instead of directing a change
   (`<C-a>` in the comment popup)
+- Context comments that give background to use, neither applied nor answered
+  (the same `<C-a>` cycle)
 - Send every comment as markdown, then clear them: to sidekick.nvim or your
   own `send.sink`
 - Preview the payload and send a chosen subset (`:Revoir preview`)
@@ -123,7 +125,7 @@ Options: >lua
       next_history = "<C-n>", -- newer comment, then the draft
       reference = "<C-f>", -- insert a reference to another file
       preview = "<C-w>", -- focus the code preview to scroll
-      question = "<C-a>", -- toggle between a change and a question
+      toggle_kind = "<C-a>", -- cycle change, question, context
     },
   }
 <
@@ -257,7 +259,7 @@ In the comment popup, configured through `opts.keys`: >text
   <C-n>            Move forward and restore the draft         key: next_history
   <C-f>            Insert a reference to another file         key: reference
   <C-w>            Focus the code preview to scroll            key: preview
-  <C-a>            Toggle question / change                    key: question
+  <C-a>            Cycle change / question / context           key: toggle_kind
 <
 Set a `key` option to `false` to disable that action. The diff buffers stay
 editable: no key the plugin sets shadows a normal Vim editing key. In a
@@ -272,11 +274,14 @@ under the float stays readable. While the popup is open the code behind it is
 dimmed with `RevoirDim` (linked to `Comment`), so the preview stands out from
 the code being reviewed. |<C-w>| focuses the preview, where normal-mode
 scrolling reads any part of the file; the same key returns to the input, and
-|<Esc>| or |q| there still cancels the whole popup. |<C-a>| toggles between a
-change and a question: the popup title switches `Comment`/`Question`, and
-again toggles back. A question asks for the agent's opinion, not a change; it
-signs with `?` in `RevoirQuestion` (linked to `Question`) instead of `●`, and
-editing it reopens it in question mode. |<C-p>| walks back
+|<Esc>| or |q| there still cancels the whole popup. |<C-a>| cycles change,
+question, context: the popup title switches `Comment`/`Question`/`Context`,
+and again cycles back to a change. A question asks for the agent's opinion,
+not a change; it signs with `?` in `RevoirQuestion` (linked to `Question`)
+instead of `●`, and editing it reopens it in question mode. A context is
+background to use while applying the rest, neither applied nor answered; it
+signs with `i` in `RevoirContext` (linked to `Identifier`), and editing it
+reopens it in context mode. |<C-p>| walks back
 through your past comment texts and |<C-n>| returns toward the draft, so a
 recent comment can be reused without retyping it. Both keys come from
 `prev_history` and `next_history` in `keys`.
@@ -347,9 +352,9 @@ stored line number follows inserts and deletes above it and is written on
 typed on.
 
 Each comment also records the text of its first line and the short HEAD it was
-written at; a question comment also records its kind, absent on every other
-comment and on stores written before questions existed. A range records its
-last line too, and up to 12 of its lines for the quote. Before sending,
+written at; a question or context comment also records its kind, absent on
+every other comment and on stores written before questions existed. A range
+records its last line too, and up to 12 of its lines for the quote. Before sending,
 revoir.nvim compares both ends with the same slice;
 if a line changed, it names the affected comment and asks whether to send
 anyway. Old-side and revision comments carry no excerpt, because their content
@@ -396,11 +401,14 @@ only mentions it when such a comment is present. Inline diffs never produce one,
 since the original pane is not shown. A bare path
 is a file-level comment. `start-end` is a multi-line comment. A scoped comment
 appends its scope, for example `src/api.ts:12 (staged)`. A question comment
-(toggled with |<C-a>| in the popup, or started with `:Revoir ask`) is tagged
+(cycled with |<C-a>| in the popup, or started with `:Revoir ask`) is tagged
 `[question]` before its reference, and the header then says to answer
-questions and not change the
-code for them, while change comments are applied as before; a send of only
-questions is headed `Questions from a code review. Answer each one; …`.
+questions and not change the code for them, while change comments are applied
+as before; a send of only questions is headed `Questions from a code review.
+Answer each one; …`. A context comment is tagged `[context]`; the header
+says to use those as background only and neither change the code nor answer
+for them, and a send of only context is headed `Context from a code review.
+Use each one as background only; …`.
 Comment text keeps its line breaks, indented under the item. The quoted code is
 the comment's first line, or a range's first 12 lines plus a count of what is
 left out, and is
