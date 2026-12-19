@@ -72,6 +72,18 @@ Full setup with lazy.nvim: >lua
       { "folke/sidekick.nvim", optional = true },
     },
     event = "VeryLazy",
+    keys = {
+      { "<localleader>a", "<cmd>Revoir note<cr>", mode = { "n", "x" }, desc = "Add review comment" },
+      { "<localleader>A", "<cmd>Revoir file<cr>", desc = "File comment" },
+      { "<localleader>e", "<cmd>Revoir edit<cr>", desc = "Edit comment" },
+      { "<localleader>d", "<cmd>Revoir delete<cr>", desc = "Delete comment" },
+      { "<localleader>l", "<cmd>Revoir list<cr>", desc = "List comments" },
+      { "<localleader>S", "<cmd>Revoir preview<cr>", desc = "Preview comments" },
+      { "]n", "<cmd>Revoir next<cr>", desc = "Next comment" },
+      { "[n", "<cmd>Revoir prev<cr>", desc = "Previous comment" },
+      { "<localleader>s", "<cmd>Revoir send<cr>", desc = "Send comments" },
+      { "<localleader>q", "<cmd>Revoir close<cr>", desc = "Close review" },
+    },
     opts = {},
   }
 <
@@ -211,107 +223,68 @@ identity on the server, so a local per-branch store would desynchronize.
 ================================================================================
 5. KEYS                                                *revoir-keymaps*
 
-Revoir installs no keymaps. Every action is a `:Revoir` command; map them in
-your own config. This lazy.nvim `keys` table keeps the old defaults: >lua
-  {
-    "ruicsh/revoir.nvim",
-    keys = {
-      { "<localleader>a", "<cmd>Revoir note<cr>", mode = { "n", "x" }, desc = "Add review comment" },
-      { "<localleader>A", "<cmd>Revoir file<cr>", desc = "File comment" },
-      { "<localleader>e", "<cmd>Revoir edit<cr>", desc = "Edit comment" },
-      { "<localleader>d", "<cmd>Revoir delete<cr>", desc = "Delete comment" },
-      { "<localleader>l", "<cmd>Revoir list<cr>", desc = "List comments" },
-      { "<localleader>S", "<cmd>Revoir preview<cr>", desc = "Preview comments" },
-      { "]n", "<cmd>Revoir next<cr>", desc = "Next comment" },
-      { "[n", "<cmd>Revoir prev<cr>", desc = "Previous comment" },
-      { "<localleader>s", "<cmd>Revoir send<cr>", desc = "Send comments" },
-      { "<localleader>q", "<cmd>Revoir close<cr>", desc = "Close review" },
-    },
-    opts = {},
-  }
+Revoir installs no keymaps. Every action is a `:Revoir` command; map them
+in your own config. Suggested mappings (the `keys` table in
+|revoir-installation|):
+
+Global mappings: >text
+  <localleader>a   n/x  :Revoir note     Comment cursor line or selection
+  <localleader>A   n    :Revoir file     Comment the whole file
+  <localleader>e   n    :Revoir edit     Edit the comment at the cursor
+  <localleader>d   n    :Revoir delete   Delete the comment at the cursor
+  <localleader>l   n    :Revoir list     List comments and jump to one
+  ]n               n    :Revoir next     Next comment
+  [n               n    :Revoir prev     Previous comment
+  <localleader>S   n    :Revoir preview  Preview, pick a subset to send
+  <localleader>s   n    :Revoir send     Send all comments
+  <localleader>q   n    :Revoir close    Clear comments and close the review
 <
 These are global mappings. `]n` and `[n` take the key in every buffer; use
-leader-prefixed keys, or `ft = "fugitive"`, to scope them. Codediff and
-diffview panes carry the reviewed file's filetype, so they cannot be scoped
-with `ft`.
+leader-prefixed keys, or `ft = "fugitive"` for next/prev, to scope them.
+Codediff and diffview panes carry the reviewed file's filetype, so they
+cannot be scoped with `ft`. `:Revoir ask` is `:Revoir note` opening the
+popup in question mode; map it yourself if wanted. Visual selections are
+line-based: every touched line is commented, the box sits under the last
+selected line (`RevoirRange`), and a fugitive selection spanning both hunk
+sides is refused. Edit and delete find a range from any covered line. In a
+fugitive buffer `:Revoir close` only clears the comments; in a mini.git
+buffer it closes its window (or tab, if it is the only window).
 
-In an ordinary file buffer use `:Revoir note` to add or edit a note on the
-cursor line, `:Revoir ask` for the same opening in question mode,
-`:Revoir file` for a file-level comment, `:Revoir edit` and
-`:Revoir delete` on the note under the cursor, `:Revoir list` to pick a comment
-and jump to it, `:Revoir next` and `:Revoir prev` to move between notes,
-`:Revoir send` to send the stored comments, `:Revoir close` to clear and close
-the review, and `:Revoir clear` to discard them without closing. Select lines
-and run `:'<,'>Revoir note` to note the range; a
-visual-mode mapping that runs `:Revoir note` notes the live selection without
-the explicit range.
-
-The visual-mode `:Revoir note` mapping also comments on a whole range. Ranges
-are line-based, so a character-wise selection comments every line it touches.
-In a fugitive hunk the selection is mapped to file lines, and a selection
-spanning both sides of the diff is refused rather than guessed. The comment box
-sits under the last selected line and the range is highlighted with the
-`RevoirRange` highlight group (linked to `Visual` by default). Edit and delete
-find a range comment from any line it covers.
-
-In the comment popup, configured through `opts.keys`: >text
-  <C-p>            Insert an older past comment               key: prev_history
-  <C-n>            Move forward and restore the draft         key: next_history
-  <C-f>            Insert a reference to another file         key: reference
-  <C-w>            Focus the code preview to scroll            key: preview
-  <C-a>            Cycle change / question / context           key: toggle_kind
+Comment popup: >text
+  <C-s>      i/n  Submit the comment                             -
+  <CR>       n    Submit the comment                             -
+  <Esc>/q    n    Cancel (also from the code preview)            -
+  <C-p>      i/n  Older past comment (per repo, newest)          prev_history
+  <C-n>      i/n  Newer past comment, then draft                 next_history
+  <C-f>      i/n  Insert `@path` plus space for a repo file      reference
+  <C-w>      i/n  Focus code preview to scroll; again to return  preview
+  <C-a>      i/n  Cycle change (●) / question (?) / context (i)  toggle_kind
 <
-Set a `key` option to `false` to disable that action. The diff buffers stay
-editable: no key the plugin sets shadows a normal Vim editing key. In a
-fugitive status buffer `:Revoir close` clears the comments without closing the
-tab you opened it in. In a mini.git output buffer it closes that buffer's
-window, which is how mini.git cleans the buffer up.
+The last column names the `keys` option for each key (see
+|revoir-installation|); set it to a new key, or to `false` to disable the
+action. Past comment texts are kept per repository (not per branch),
+newest first, and survive sending. Inserted `@path` references are
+highlighted with `RevoirReference` (linked to `Identifier`). The code
+preview above the input highlights the commented rows (`RevoirRange`)
+while the code behind dims (`RevoirDim`); in the preview, normal-mode
+scrolling reads any part of the file. Editing a question or a context
+reopens it in its own mode; they are tagged `[question]`/`[context]`
+on send, see |revoir-send|.
 
-Comment popup: |<C-s>| (or |<CR>| in normal mode) submits, |<Esc>| or |q|
-cancels. The file is previewed above the input in its own syntax, scrolled to
-the commented lines and with them highlighted with `RevoirRange`, so the code
-under the float stays readable. While the popup is open the code behind it is
-dimmed with `RevoirDim` (linked to `Comment`), so the preview stands out from
-the code being reviewed. |<C-w>| focuses the preview, where normal-mode
-scrolling reads any part of the file; the same key returns to the input, and
-|<Esc>| or |q| there still cancels the whole popup. |<C-a>| cycles change,
-question, context: the popup title switches `Comment`/`Question`/`Context`,
-and again cycles back to a change. A question asks for the agent's opinion,
-not a change; it signs with `?` in `RevoirQuestion` (linked to `Question`)
-instead of `●`, and editing it reopens it in question mode. A context is
-background to use while applying the rest, neither applied nor answered; it
-signs with `i` in `RevoirContext` (linked to `Identifier`), and editing it
-reopens it in context mode. |<C-p>| walks back
-through your past comment texts and |<C-n>| returns toward the draft, so a
-recent comment can be reused without retyping it. Both keys come from
-`prev_history` and `next_history` in `keys`.
-
-|<C-f>| inserts a reference to another file at the cursor: the default picker
-lists the repository's tracked and untracked files and inserts `@path` plus a
-trailing space, with the path highlighted by `RevoirReference` (linked to
-`Identifier`). Set `keys.reference` to `false` to disable the key, `reference`
-to `false` to turn the action off, or `reference` to `function(cb)` to use your
-own picker: call `cb("path")`, or `cb(nil)` when cancelled. The reference is
-plain text in the comment, so it survives editing and history reuse and reaches
-the agent as written.
-
-Comment text is kept in a repository-wide history, newest first, and is not
-keyed by branch. By default the last 50 texts are kept for 30 days; see
-`history` in |revoir-installation| for `max_entries` and `ttl`. The history
-outlives sending or closing a review, so feedback written earlier can be reused
-in a later review.
-
-Preview: `:Revoir preview` opens a checklist over the payload it would
-send. `<Space>` or `x` toggles the comment on the cursor line, `a` ticks
-every comment, `n` ticks none, `e` edits the comment on the cursor line in
-the comment popup (the preview stays open and redraws), `s` or `<CR>` sends
-the selected comments, and `q` or `<Esc>` closes without sending. Unticked
-comments stay stored;
-`:Revoir send` always sends everything. Sending closes the preview even
-when the send is cancelled or fails; unsent comments stay stored. The
-preview shows the plain
-markdown form — the form a `send.sink` receives; sidekick expands its
-file references only when sending.
+Send preview (`:Revoir preview`): >text
+  <Space>/x  n    Tick or untick the comment on the cursor line
+  a          n    Tick all comments
+  n          n    Tick no comments
+  e          n    Edit the comment on the cursor line in the popup
+  s/<CR>     n    Send the ticked comments
+  q/<Esc>    n    Close without sending
+<
+The preview is a checklist over the plain markdown payload a `send.sink`
+receives; sidekick expands its file references only when sending. `e`
+keeps the preview open and redraws it. Unticked comments stay stored for
+a later send; `:Revoir send` always sends everything. Sending closes the
+preview even when the send is cancelled or fails; unsent comments stay
+stored.
 
 ================================================================================
 6. STORAGE                                              *revoir-storage*
@@ -372,8 +345,11 @@ enclosing function or class when a treesitter parser is available, so the agent
 has a second anchor that survives line drift. Each comment is a reference
 line, its text, the reviewed code as a quote, then a blank line. Text and quote
 are indented three spaces so each comment stays one list item: >text
-  Comments from a code review (`~` = old side). Apply each one to the code; do
-  not review the code.
+  Comments, questions, and context from a code review (`~` = old side). Apply
+  each change comment to the code; answer each comment tagged [question] and
+  do not change the code for those; use each comment tagged [context] as
+  background only and do not change the code or answer for those; do not
+  review the code.
   Line numbers refer to the reviewed state; match the quoted line, since an
   earlier edit can move a later line.
   Comments were made against HEAD abc1234 on branch main.
@@ -383,11 +359,11 @@ are indented three spaces so each comment stays one list item: >text
      endpoint does not handle errors
      > const data = await res.json()
 
-  2. `src/utils.ts:~10`
-     old implementation was cleaner
+  2. [question] `src/utils.ts:~10`
+     was the old implementation cleaner, or is this easier to maintain?
 
-  3. `src/api.ts`
-     whole file needs a pass
+  3. [context] `src/api.ts`
+     mobile v1 clients send no `session_id`
 
   4. `src/db.ts:8-19` — `retry`
      this block duplicates the retry logic
