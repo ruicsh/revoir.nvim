@@ -97,6 +97,8 @@ opts = {
   reference = nil,
   -- Comment popup keys; omit one to keep its default, false disables it.
   keys = {
+    submit = "<C-s>", -- submit the comment; <CR> in normal mode also submits
+    cancel = "<Esc>", -- cancel the popup; q in normal mode also cancels
     prev_history = "<C-p>", -- older comment
     next_history = "<C-n>", -- newer comment, then the draft
     reference = "<C-f>", -- insert a reference to another file
@@ -129,16 +131,16 @@ These are global: `]n`/`[n` claim the key in every buffer — use leader keys, o
 
 | Key         | Mode    | Action                                                                                          | `opts.keys`    |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------- | -------------- |
-| `<C-s>`     | `i`/`n` | Submit the comment                                                                              | —              |
+| `<C-s>`     | `i`/`n` | Submit the comment                                                                              | `submit`       |
 | `<CR>`      | `n`     | Submit the comment                                                                              | —              |
-| `<Esc>`/`q` | `n`     | Cancel                                                                                          | —              |
+| `<Esc>`/`q` | `n`     | Cancel                                                                                          | `cancel`       |
 | `<C-p>`     | `i`/`n` | Older past comment (per repository, newest first; survives sending)                             | `prev_history` |
 | `<C-n>`     | `i`/`n` | Newer past comment, then the draft                                                              | `next_history` |
 | `<C-f>`     | `i`/`n` | Insert `@path` (plus a trailing space) for a repository file                                    | `reference`    |
 | `<C-w>`     | `i`/`n` | Focus the code preview to scroll; press again to return to the input                            | `preview`      |
 | `<C-a>`     | `i`/`n` | Cycle kind: change (`●`) → question (`?`, asks for an opinion) → context (`i`, background only) | `toggle_kind`  |
 
-The five `opts.keys` entries take a new key, or `false` to disable. Inserted `@path` references are highlighted with `RevoirReference` (linked to `Identifier`). The code preview above the input highlights the commented rows (`RevoirRange`) while the code behind dims (`RevoirDim`). Editing a question or context reopens it in its own mode; on send they are tagged `[question]`/`[context]` — see [Send format](#send-format).
+The seven `opts.keys` entries take a new key, or `false` to disable. `submit` and `cancel` replace only `<C-s>` and `<Esc>`; `<CR>` and `q` stay fixed in normal mode, so disabling a primary key never removes the exit. Setting `submit` to `q` or `cancel` to `<CR>` warns and keeps the default. Inserted `@path` references are highlighted with `RevoirReference` (linked to `Identifier`). The code preview above the input highlights the commented rows (`RevoirRange`) while the code behind dims (`RevoirDim`). Editing a question or context reopens it in its own mode; on send they are tagged `[question]`/`[context]` — see [Send format](#send-format).
 
 ### Send preview
 

@@ -90,8 +90,8 @@ return function(t)
 
   -- The popup history keys come from `keys`, so a user can change or disable
   -- them without touching the review-buffer keys.
-  local function popup_has_map(bufnr, lhs)
-    for _, m in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "i")) do
+  local function popup_has_map(bufnr, lhs, mode)
+    for _, m in ipairs(vim.api.nvim_buf_get_keymap(bufnr, mode or "i")) do
       if m.lhs:lower() == lhs:lower() then
         return true
       end
@@ -111,6 +111,75 @@ return function(t)
     "the custom key walks the history"
   )
   popup_keys("<Esc>")
+  popup.setup({})
+
+  -- The submit and cancel keys come from `keys` too, replacing `<C-s>` and
+  -- `<Esc>`; `<CR>` and `q` stay fixed, so disabling a primary key still
+  -- leaves an exit in normal mode.
+  popup.setup({ submit = "<C-t>", cancel = "<C-c>" })
+  local exit_result = "unset"
+  popup.open("draft", function(text)
+    exit_result = text or "cancelled"
+  end, {})
+  local exit_buf = vim.api.nvim_get_current_buf()
+  eq(popup_has_map(exit_buf, "<C-t>"), true, "submit honors a custom key")
+  eq(popup_has_map(exit_buf, "<C-s>"), false, "a custom submit key replaces <C-s>")
+  eq(popup_has_map(exit_buf, "<C-c>", "n"), true, "cancel honors a custom key")
+  eq(popup_has_map(exit_buf, "<Esc>", "n"), false, "a custom cancel key replaces <Esc>")
+  popup_keys("<Esc>")
+  eq(vim.api.nvim_buf_is_valid(exit_buf), true, "<Esc> no longer cancels the popup")
+  popup_keys("<C-t>")
+  eq(exit_result, "draft", "the custom submit key submits the draft")
+
+  popup.open("draft", function(text)
+    exit_result = text or "cancelled"
+  end, {})
+  popup_keys("<C-c>")
+  eq(exit_result, "cancelled", "the custom cancel key cancels the popup")
+
+  popup.setup({ submit = false, cancel = false })
+  popup.open("draft", function(text)
+    exit_result = text or "cancelled"
+  end, {})
+  local no_exit_buf = vim.api.nvim_get_current_buf()
+  local disabled_win = vim.api.nvim_get_current_win()
+  local disabled_title = vim.api.nvim_win_get_config(disabled_win).title[1][1]
+  assert(disabled_title:find("<CR> submit", 1, true), "the title falls back to the fixed <CR> submit hint")
+  eq(popup_has_map(no_exit_buf, "<C-s>"), false, "submit = false disables the submit key")
+  eq(popup_has_map(no_exit_buf, "<Esc>", "n"), false, "cancel = false disables the cancel key")
+  popup_keys("<CR>")
+  eq(exit_result, "draft", "<CR> still submits in normal mode")
+
+  popup.open("draft", function(text)
+    exit_result = text or "cancelled"
+  end, {})
+  popup_keys("q")
+  eq(exit_result, "cancelled", "q still cancels in normal mode")
+
+  -- A primary key on the other action's fixed key would shadow its exit, so
+  -- setup warns and keeps the default instead.
+  local collision_notes = {}
+  local prev_notify = vim.notify
+  vim.notify = function(msg, level)
+    table.insert(collision_notes, { msg = msg, level = level })
+  end
+  popup.setup({ submit = "q", cancel = "<CR>" })
+  vim.notify = prev_notify
+  eq(#collision_notes, 2, "both colliding popup keys warn")
+  popup.open("draft", function(text)
+    exit_result = text or "cancelled"
+  end, {})
+  local guarded_buf = vim.api.nvim_get_current_buf()
+  eq(popup_has_map(guarded_buf, "<C-s>"), true, 'submit = "q" keeps the default submit key')
+  eq(popup_has_map(guarded_buf, "<Esc>", "n"), true, 'cancel = "<CR>" keeps the default cancel key')
+  popup_keys("<CR>")
+  eq(exit_result, "draft", "<CR> still submits after a colliding cancel key")
+
+  popup.open("draft", function(text)
+    exit_result = text or "cancelled"
+  end, {})
+  popup_keys("q")
+  eq(exit_result, "cancelled", "q still cancels after a colliding submit key")
   popup.setup({})
 
   -- <C-a> cycles change, question, context: the title names the mode, submit
@@ -337,6 +406,39 @@ return function(t)
   popup_keys("<Esc>")
   eq(scroll_result, "cancelled", "cancelling from the preview cancels the popup")
   eq(vim.api.nvim_win_is_valid(scroll_win), false, "the preview closes from the preview window")
+
+  -- The cancel key applies inside the preview window too, and `q` stays fixed
+  -- there when the primary key is disabled.
+  vim.api.nvim_set_current_buf(source_buf)
+  popup.setup({ cancel = "<C-c>" })
+  local preview_exit_result = "unset"
+  popup.open(nil, function(text)
+    preview_exit_result = text or "cancelled"
+  end, {}, { label = "src/x.lua:10-11", first = 10, last = 11 })
+  popup_keys("<C-w>")
+  local preview_exit_win = vim.api.nvim_get_current_win()
+  local preview_exit_buf = vim.api.nvim_win_get_buf(preview_exit_win)
+  eq(popup_has_map(preview_exit_buf, "<C-c>", "n"), true, "cancel honors a custom key in the preview")
+  eq(popup_has_map(preview_exit_buf, "<Esc>", "n"), false, "a custom cancel key replaces <Esc> in the preview")
+  popup_keys("<C-c>")
+  eq(preview_exit_result, "cancelled", "the custom cancel key cancels from the preview")
+  eq(vim.api.nvim_win_is_valid(preview_exit_win), false, "the preview closes on the custom cancel key")
+
+  popup.setup({ cancel = false })
+  popup.open(nil, function(text)
+    preview_exit_result = text or "cancelled"
+  end, {}, { label = "src/x.lua:10-11", first = 10, last = 11 })
+  popup_keys("<C-w>")
+  preview_exit_win = vim.api.nvim_get_current_win()
+  preview_exit_buf = vim.api.nvim_win_get_buf(preview_exit_win)
+  preview_exit_result = "unset"
+  eq(popup_has_map(preview_exit_buf, "<Esc>", "n"), false, "cancel = false disables the cancel key in the preview")
+  popup_keys("<Esc>")
+  eq(preview_exit_result, "unset", "<Esc> no longer cancels from the preview")
+  popup_keys("q")
+  eq(preview_exit_result, "cancelled", "q still cancels from the preview")
+  eq(vim.api.nvim_win_is_valid(preview_exit_win), false, "the preview closes on q")
+  popup.setup({})
 
   -- Opening a big file copies only the comment and the rows around it. The
   -- whole file is loaded the first time the preview is browsed, so opening a

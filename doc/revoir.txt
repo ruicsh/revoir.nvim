@@ -133,6 +133,8 @@ Options: >lua
     reference = nil,
     -- Comment popup keys. Omit one to keep its default; false disables it.
     keys = {
+      submit = "<C-s>", -- submit; <CR> in normal mode also submits
+      cancel = "<Esc>", -- cancel; q in normal mode also cancels
       prev_history = "<C-p>", -- older comment
       next_history = "<C-n>", -- newer comment, then the draft
       reference = "<C-f>", -- insert a reference to another file
@@ -251,9 +253,9 @@ fugitive buffer `:Revoir close` only clears the comments; in a mini.git
 buffer it closes its window (or tab, if it is the only window).
 
 Comment popup: >text
-  <C-s>      i/n  Submit the comment                             -
+  <C-s>      i/n  Submit the comment                             submit
   <CR>       n    Submit the comment                             -
-  <Esc>/q    n    Cancel (also from the code preview)            -
+  <Esc>/q    n    Cancel (also from the code preview)            cancel
   <C-p>      i/n  Older past comment (per repo, newest)          prev_history
   <C-n>      i/n  Newer past comment, then draft                 next_history
   <C-f>      i/n  Insert `@path` plus space for a repo file      reference
@@ -262,7 +264,10 @@ Comment popup: >text
 <
 The last column names the `keys` option for each key (see
 |revoir-installation|); set it to a new key, or to `false` to disable the
-action. Past comment texts are kept per repository (not per branch),
+action. `submit` and `cancel` replace only `<C-s>` and `<Esc>`; `<CR>` and
+`q` stay fixed in normal mode, so disabling a primary key never removes the
+exit. Setting `submit` to `q` or `cancel` to `<CR>` warns and keeps the
+default. Past comment texts are kept per repository (not per branch),
 newest first, and survive sending. Inserted `@path` references are
 highlighted with `RevoirReference` (linked to `Identifier`). The code
 preview above the input highlights the commented rows (`RevoirRange`)

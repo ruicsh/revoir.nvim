@@ -18,6 +18,8 @@ local dim_ns = vim.api.nvim_create_namespace("revoir.dim")
 local dim_priority = 200
 
 ---@class RevoirPopupKeys
+---@field submit string|false
+---@field cancel string|false
 ---@field prev_history string|false
 ---@field next_history string|false
 ---@field reference string|false
@@ -25,6 +27,8 @@ local dim_priority = 200
 ---@field toggle_kind string|false
 
 ---@class RevoirPopupKeysOpt
+---@field submit? string|false
+---@field cancel? string|false
 ---@field prev_history? string|false
 ---@field next_history? string|false
 ---@field reference? string|false
@@ -33,6 +37,8 @@ local dim_priority = 200
 
 ---@type RevoirPopupKeys
 local defaults = {
+  submit = "<C-s>",
+  cancel = "<Esc>",
   prev_history = "<C-p>",
   next_history = "<C-n>",
   reference = "<C-f>",
@@ -84,10 +90,32 @@ function M.setup(opts)
         config[key] = opts[key]
       end
     end
+    -- `<CR>` submitting and `q` cancelling stay fixed in normal mode. A
+    -- primary key on either would shadow the other action's exit, so warn
+    -- and keep the default for that key.
+    local submit_codes = type(config.submit) == "string"
+        and vim.api.nvim_replace_termcodes(config.submit, true, false, true)
+      or nil
+    if submit_codes == "q" then
+      notify('Popup key "submit" = "q" conflicts with the fixed q cancel key; keeping the default', vim.log.levels.WARN)
+      config.submit = defaults.submit
+    end
+    local cancel_codes = type(config.cancel) == "string"
+        and vim.api.nvim_replace_termcodes(config.cancel, true, false, true)
+      or nil
+    if cancel_codes == "\r" then
+      notify(
+        'Popup key "cancel" = "<CR>" conflicts with the fixed <CR> submit key; keeping the default',
+        vim.log.levels.WARN
+      )
+      config.cancel = defaults.cancel
+    end
   end
 end
 
----Open the comment input popup. `<C-s>` submits; `<Esc>` or `q` cancels.
+---Open the comment input popup. The submit key (default `<C-s>`) submits and
+---the cancel key (default `<Esc>`) cancels; `<CR>` and `q` in normal mode
+---always do the same, so disabling a primary key never traps the popup.
 ---`prev_history` walks back through `history` and `next_history` forward;
 ---reaching the end restores the draft that was in the buffer before the first
 ---step.
@@ -113,7 +141,12 @@ function M.open(initial_text, callback, history, preview, kind)
   vim.bo[buf].bufhidden = "wipe"
 
   local history_key = config.prev_history
-  local hints = { "<C-s> submit" }
+  local hints = {}
+  if config.submit and config.submit ~= "" then
+    table.insert(hints, config.submit .. " submit")
+  else
+    table.insert(hints, "<CR> submit")
+  end
   if config.toggle_kind and config.toggle_kind ~= "" then
     table.insert(hints, config.toggle_kind .. " kind")
   end
@@ -529,16 +562,22 @@ function M.open(initial_text, callback, history, preview, kind)
   map("reference", insert_reference, "Insert a file reference")
   map("preview", toggle_preview, "Browse the code preview")
   map("toggle_kind", cycle_kind, "Cycle comment kind")
-  vim.keymap.set({ "i", "n" }, "<C-s>", submit, { buffer = buf, noremap = true })
+  if config.submit and config.submit ~= "" then
+    vim.keymap.set({ "i", "n" }, config.submit, submit, { buffer = buf, noremap = true })
+  end
   vim.keymap.set("n", "<CR>", submit, { buffer = buf, noremap = true })
-  vim.keymap.set("n", "<Esc>", cancel, { buffer = buf, noremap = true })
+  if config.cancel and config.cancel ~= "" then
+    vim.keymap.set("n", config.cancel, cancel, { buffer = buf, noremap = true })
+  end
   vim.keymap.set("n", "q", cancel, { buffer = buf, noremap = true })
 
   if preview_win then
     if config.preview and config.preview ~= "" then
       vim.keymap.set("n", config.preview, toggle_preview, { buffer = preview_buf, noremap = true })
     end
-    vim.keymap.set("n", "<Esc>", cancel, { buffer = preview_buf, noremap = true })
+    if config.cancel and config.cancel ~= "" then
+      vim.keymap.set("n", config.cancel, cancel, { buffer = preview_buf, noremap = true })
+    end
     vim.keymap.set("n", "q", cancel, { buffer = preview_buf, noremap = true })
   end
 end
