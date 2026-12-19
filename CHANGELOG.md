@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.0](https://github.com/ruicsh/revoir.nvim/compare/v3.3.0...v3.4.0) (2026-12-19)
+
+
+### Features
+
+* **popup:** add configurable submit and cancel keys ([f4a7abd](https://github.com/ruicsh/revoir.nvim/commit/f4a7abd461edb3b65deeca40fe73d00fb913948e))
+
 ## [3.3.0](https://github.com/ruicsh/revoir.nvim/compare/v3.2.0...v3.3.0) (2026-12-18)
 
 
