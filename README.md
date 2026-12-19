@@ -8,7 +8,7 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
 
 - Neovim >= 0.10
 - git
-- Optional, for diff review surfaces: [codediff.nvim](https://github.com/esmuellert/codediff.nvim), [diffview.nvim](https://github.com/sindrets/diffview.nvim), [vim-fugitive](https://github.com/tpope/vim-fugitive), and/or [mini.nvim](https://github.com/nvim-mini/mini.nvim) (`mini.git`) — none needed for notes on any repository file
+- Optional, for diff review surfaces: [codediff.nvim](https://github.com/esmuellert/codediff.nvim), [diffview.nvim](https://github.com/sindrets/diffview.nvim), [vim-fugitive](https://github.com/tpope/vim-fugitive), or [mini.nvim](https://github.com/nvim-mini/mini.nvim) (`mini.git`) — none needed for notes on any repository file
 - Optional, for sending: [sidekick.nvim](https://github.com/folke/sidekick.nvim) (only to send without a custom `send.sink`)
 
 ## Install
@@ -23,7 +23,7 @@ Notes-only minimum — no diff plugin or sidekick needed; comments go to the cli
 }
 ```
 
-Full setup with codediff/diffview/fugitive/mini.git review surfaces and sidekick send:
+Full setup with codediff, diffview, fugitive, and mini.git review surfaces and sidekick send:
 
 ```lua
 {
@@ -58,19 +58,19 @@ Semantic versioning (`vX.Y.Z`, release-please changelog). Pin a `version` range 
 
 ## Review surfaces
 
-| Surface                          | Positions from                                   |
-| -------------------------------- | ------------------------------------------------ |
-| codediff diff (both layouts)     | codediff lifecycle: window → side, path → file   |
-| diffview diff and file history   | view layout: pane → side, pane file → path       |
-| fugitive `:Git` status buffer    | buffer text: `@@` headers and sigils             |
-| mini.git `:Git` output buffers   | buffer text + command (`MiniGitCommandSplit`/name) |
-| any file buffer (`:Revoir note`) | cursor line or selection, anchored through edits |
+| Surface                          | Positions from                                      |
+| -------------------------------- | --------------------------------------------------- |
+| codediff diff (both layouts)     | codediff lifecycle: window → side, path → file      |
+| diffview diff and file history   | view layout: pane → side, pane file → path          |
+| fugitive `:Git` status buffer    | buffer text: `@@` headers and sigils                |
+| mini.git `:Git` output buffers   | buffer text + command (`MiniGitCommandSplit`, name) |
+| any file buffer (`:Revoir note`) | cursor line or selection, anchored through edits    |
 
-Fugitive hunk comments store the file line and side from the `@@` header; file entries are file-level (line 0); collapsed-hunk comments show a count until expanded. Marks re-derive after every rebuild and on expand/collapse.
+Fugitive hunk comments store the file line and side from the `@@` header; file entries are file-level (line 0); collapsed-hunk comments show a count until expanded. Marks re-derive after every rebuild and on expand or collapse.
 
-**Scopes.** Staged and unstaged are separate: the same line is two comments. The scope is part of the sent location (`src/api.ts:12 (staged)`), so the agent reads the index, not the working tree. Fugitive uses `staged`, `unstaged`, and `untracked`; codediff and diffview revision panes use `staged`, `commit:abc1234`, `rev:abc1234..def5678`, `conflict:2`. Working-tree diffs and notes are unscoped. In the default `:DiffviewOpen` view the working entries are unscoped (index left, working tree right) and the staged entries are `staged` (HEAD left, index right); file-history entries are scoped to their commit, and merge-tool panes to their conflict stage, with the local pane staying unscoped. mini.git uses the same names: `staged`/`unstaged`/`untracked` in `:Git status` output, `commit:abc1234` for `:Git log -p`/`:Git show` patches, `rev:abc1234..def5678` for a two-rev `:Git diff`, unscoped for a working-tree diff, and `staged` for `:Git diff --cached`.
+**Scopes.** Staged and unstaged are separate: the same line is two comments. The scope is part of the sent location (`src/api.ts:12 (staged)`), so the agent reads the index, not the working tree. Fugitive uses `staged`, `unstaged`, and `untracked`; codediff and diffview revision panes use `staged`, `commit:abc1234`, `rev:abc1234..def5678`, `conflict:2`. Working-tree diffs and notes are unscoped. In the default `:DiffviewOpen` view the working entries are unscoped (index left, working tree right) and the staged entries are `staged` (HEAD left, index right); file-history entries are scoped to their commit, and merge-tool panes to their conflict stage, with the local pane staying unscoped. mini.git uses the same names: `staged`, `unstaged`, and `untracked` in `:Git status` output, `commit:abc1234` for `:Git log -p` and `:Git show` patches, `rev:abc1234..def5678` for a two-rev `:Git diff`, unscoped for a working-tree diff, and `staged` for `:Git diff --cached`.
 
-**Notes.** `:Revoir note` comments the cursor line in any repository file; `:'<,'>Revoir note` comments a range. Notes are working-tree comments, so a note and a working-tree diff comment on one line are one comment. An extmark follows edits, and `:write` records the new line. A selection overlapping a note edits it and covers both ranges. Notes show in next/prev, the list, and the payload. `:Revoir ask` is `:Revoir note` opening in question mode, for a comment asking for an opinion rather than directing a change; it takes the same line, range, and visual-selection forms. Other commands: `file`, `edit`, `delete`, `list`, `next`, `prev`, `preview` (choose a subset to send), `send`, `prune` (delete this repo's stores for deleted branches), `clear` (discard), `close` (clear; also closes a codediff/diffview tab or a mini.git window — its tab when it is the only one).
+**Notes.** `:Revoir note` comments the cursor line in any repository file; `:'<,'>Revoir note` comments a range. Notes are working-tree comments, so a note and a working-tree diff comment on one line are one comment. An extmark follows edits, and `:write` records the new line. A selection overlapping a note edits it and covers both ranges. Notes show in next, prev, the list, and the payload. `:Revoir ask` is `:Revoir note` opening in question mode, for a comment asking for an opinion rather than directing a change; it takes the same line, range, and visual-selection forms. Other commands: `file`, `edit`, `delete`, `list`, `next`, `prev`, `preview` (choose a subset to send), `send`, `prune` (delete this repo's stores for deleted branches), `clear` (discard), `close` (clear; also closes a codediff tab, a diffview tab, or a mini.git window — its tab when it is the only one).
 
 ## Options
 
@@ -89,7 +89,7 @@ opts = {
   silent = false,
   -- codediff sessions take focus to the modified pane on open; false leaves it put.
   focus_modified_pane = true,
-  -- Past comment texts for <C-p>/<C-n>. `max_entries = false` removes the cap;
+  -- Past comment texts for <C-p>, <C-n>. `max_entries = false` removes the cap;
   -- `ttl = false` keeps forever; `ttl` also takes "12h", "2w", or seconds.
   history = { max_entries = 50, ttl = "30d" },
   -- Custom picker: function(cb), then cb("path") or cb(nil). nil =
@@ -114,7 +114,7 @@ Revoir installs no keymaps; map `:Revoir` commands yourself. Suggested mappings 
 
 | Key              | Mode    | Command           | Action                                     |
 | ---------------- | ------- | ----------------- | ------------------------------------------ |
-| `<localleader>a` | `n`/`x` | `:Revoir note`    | Comment the cursor line or selection       |
+| `<localleader>a` | `n, x`  | `:Revoir note`    | Comment the cursor line or selection       |
 | `<localleader>A` | `n`     | `:Revoir file`    | Comment the whole file                     |
 | `<localleader>e` | `n`     | `:Revoir edit`    | Edit the comment at the cursor             |
 | `<localleader>d` | `n`     | `:Revoir delete`  | Delete the comment at the cursor           |
@@ -125,22 +125,22 @@ Revoir installs no keymaps; map `:Revoir` commands yourself. Suggested mappings 
 | `<localleader>s` | `n`     | `:Revoir send`    | Send all comments                          |
 | `<localleader>q` | `n`     | `:Revoir close`   | Clear comments and close the review        |
 
-These are global: `]n`/`[n` claim the key in every buffer — use leader keys, or `ft = "fugitive"` for next/prev, to scope them (codediff/diffview panes carry the reviewed file's filetype, so `ft` cannot scope those). `:Revoir ask` is `:Revoir note` opening the popup in question mode; map it yourself if wanted. Visual selections are line-based (every touched line is commented; a fugitive selection spanning both hunk sides is refused), and edit/delete find a range from any covered line.
+These are global: `]n`, `[n` claim the key in every buffer — use leader keys, or `ft = "fugitive"` for next and prev, to scope them (codediff and diffview panes carry the reviewed file's filetype, so `ft` cannot scope those). `:Revoir ask` is `:Revoir note` opening the popup in question mode; map it yourself if wanted. Visual selections are line-based (every touched line is commented; a fugitive selection spanning both hunk sides is refused), and edit and delete find a range from any covered line.
 
 ### Comment popup
 
 | Key         | Mode    | Action                                                                                          | `opts.keys`    |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------- | -------------- |
-| `<C-s>`     | `i`/`n` | Submit the comment                                                                              | `submit`       |
+| `<C-s>`     | `i, n`  | Submit the comment                                                                              | `submit`       |
 | `<CR>`      | `n`     | Submit the comment                                                                              | —              |
-| `<Esc>`/`q` | `n`     | Cancel                                                                                          | `cancel`       |
-| `<C-p>`     | `i`/`n` | Older past comment (per repository, newest first; survives sending)                             | `prev_history` |
-| `<C-n>`     | `i`/`n` | Newer past comment, then the draft                                                              | `next_history` |
-| `<C-f>`     | `i`/`n` | Insert `@path` (plus a trailing space) for a repository file                                    | `reference`    |
-| `<C-w>`     | `i`/`n` | Focus the code preview to scroll; press again to return to the input                            | `preview`      |
-| `<C-a>`     | `i`/`n` | Cycle kind: change (`●`) → question (`?`, asks for an opinion) → context (`i`, background only) | `toggle_kind`  |
+| `<Esc>, q`  | `n`     | Cancel                                                                                          | `cancel`       |
+| `<C-p>`     | `i, n`  | Older past comment (per repository, newest first; survives sending)                             | `prev_history` |
+| `<C-n>`     | `i, n`  | Newer past comment, then the draft                                                              | `next_history` |
+| `<C-f>`     | `i, n`  | Insert `@path` (plus a trailing space) for a repository file                                    | `reference`    |
+| `<C-w>`     | `i, n`  | Focus the code preview to scroll; press again to return to the input                            | `preview`      |
+| `<C-a>`     | `i, n`  | Cycle kind: change (`●`) → question (`?`, asks for an opinion) → context (`i`, background only) | `toggle_kind`  |
 
-The seven `opts.keys` entries take a new key, or `false` to disable. `submit` and `cancel` replace only `<C-s>` and `<Esc>`; `<CR>` and `q` stay fixed in normal mode, so disabling a primary key never removes the exit. Setting `submit` to `q` or `cancel` to `<CR>` warns and keeps the default. Inserted `@path` references are highlighted with `RevoirReference` (linked to `Identifier`). The code preview above the input highlights the commented rows (`RevoirRange`) while the code behind dims (`RevoirDim`). Editing a question or context reopens it in its own mode; on send they are tagged `[question]`/`[context]` — see [Send format](#send-format).
+The seven `opts.keys` entries take a new key, or `false` to disable. `submit` and `cancel` replace only `<C-s>` and `<Esc>`; `<CR>` and `q` stay fixed in normal mode, so disabling a primary key never removes the exit. Setting `submit` to `q` or `cancel` to `<CR>` warns and keeps the default. Inserted `@path` references are highlighted with `RevoirReference` (linked to `Identifier`). The code preview above the input highlights the commented rows (`RevoirRange`) while the code behind dims (`RevoirDim`). Editing a question or context reopens it in its own mode; on send they are tagged `[question]`, `[context]` — see [Send format](#send-format).
 
 ### Send preview
 
@@ -148,18 +148,18 @@ The seven `opts.keys` entries take a new key, or `false` to disable. `submit` an
 
 | Key           | Mode | Action                                                                            |
 | ------------- | ---- | --------------------------------------------------------------------------------- |
-| `<Space>`/`x` | `n`  | Tick or untick the comment on the cursor line                                     |
+| `<Space>, x`  | `n`  | Tick or untick the comment on the cursor line                                     |
 | `a`           | `n`  | Tick all comments                                                                 |
 | `n`           | `n`  | Tick no comments                                                                  |
 | `e`           | `n`  | Edit the comment on the cursor line in the popup (preview stays open and redraws) |
-| `s`/`<CR>`    | `n`  | Send the ticked comments                                                          |
-| `q`/`<Esc>`   | `n`  | Close without sending                                                             |
+| `s, <CR>`     | `n`  | Send the ticked comments                                                          |
+| `q, <Esc>`    | `n`  | Close without sending                                                             |
 
 Unticked comments stay stored for a later send; `:Revoir send` always sends everything. Sending closes the preview even when the send is cancelled or fails; unsent comments stay stored.
 
 ## Storage
 
-One JSON store per repo and branch: `~/.local/share/nvim/revoir/<hash>-<branch>.json`, where `<hash>` is the first 16 hex digits of the sha256 of the first commit (shallow clones key by their boundary) and `<branch>` is sanitized; a detached HEAD keys to `detached-<short head>` instead, so detached states never share a store. Clones and worktrees share the store; branches never share comments, but codediff, diffview, fugitive, and mini.git reviews of one branch do. `history-<hash>.json` shares history across branches. Stores under older naming hashes (polynomial hash of the root commit or of the repository path) are imported and renamed `.bak`; stores under the older `revue/`/`reviewer/` names move into `revoir/`, newest first, so a newer store is never overwritten. `:Revoir prune` deletes the current repo's stores for branches that no longer exist.
+One JSON store per repo and branch: `~/.local/share/nvim/revoir/<hash>-<branch>.json`, where `<hash>` is the first 16 hex digits of the sha256 of the first commit (shallow clones key by their boundary) and `<branch>` is sanitized; a detached HEAD keys to `detached-<short head>` instead, so detached states never share a store. Clones and worktrees share the store; branches never share comments, but codediff, diffview, fugitive, and mini.git reviews of one branch do. `history-<hash>.json` shares history across branches. Stores under older naming hashes (polynomial hash of the root commit or of the repository path) are imported and renamed `.bak`; stores under the older `revue/`, `reviewer/` names move into `revoir/`, newest first, so a newer store is never overwritten. `:Revoir prune` deletes the current repo's stores for branches that no longer exist.
 
 Identity is `file`, `line`, `side`, `scope`; comments are isolated by content, not surface, so a staged line in fugitive and the same index line in codediff are one. Each comment stores its first line's text and the short HEAD (a range: its last line plus up to 12 quote lines); a question or context comment (`<C-a>` in the popup) also stores its kind, absent on every other comment and on stores written before questions existed. Before sending, revoir checks the ends and prompts if a line changed; old-side and revision comments carry no excerpt.
 
@@ -195,11 +195,11 @@ Keep changes minimal; add no dependencies.
 
 `sink` replaces sidekick with that markdown for a clipboard, another agent CLI, or a pane. Call `done(true)` once delivered or `done(false, err)` to keep the comments; an async sink clears them when it finishes. `extra` adds a header paragraph, or as a function replaces it. A sink means sidekick is never loaded.
 
-Sidekick expands new-side comments to `@file#L10-20` (Claude) or `@file :L10-L20`; old-side stays `file:~10`. `unstaged`/`untracked` keep the reference; `staged` keeps it only while the file has no unstaged edits. `conflict:N`, `commit:`, and `rev:` stay plain.
+Sidekick expands new-side comments to `@file#L10-20` (Claude) or `@file :L10-L20`; old-side stays `file:~10`. `unstaged`, `untracked` keep the reference; `staged` keeps it only while the file has no unstaged edits. `conflict:N`, `commit:`, and `rev:` stay plain.
 
 ## Health check
 
-Run `:checkhealth revoir` after installing or upgrading. It reports Neovim and git versions, codediff/diffview/fugitive/mini.git presence, and whether every function revoir calls still exists, so a rename shows up by name instead of failing later.
+Run `:checkhealth revoir` after installing or upgrading. It reports Neovim and git versions, codediff, diffview, fugitive, and mini.git presence, and whether every function revoir calls still exists, so a rename shows up by name instead of failing later.
 
 ## Tests
 
