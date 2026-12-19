@@ -1,4 +1,4 @@
-# Records assets/demo.gif. Run `make demo` from the repository root.
+# Records assets/demo.gif. Run `just demo` from the repository root.
 #
 # This records the real thing in the author's Neovim config: their theme, their
 # keymaps (`<localleader>` is `,`), their sidekick pane, and opencode as the

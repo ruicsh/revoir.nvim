@@ -1,4 +1,4 @@
--- Run with `make test` (nvim --headless -l tests/test_revoir.lua).
+-- Run with `just test` (nvim --headless -l tests/test_revoir.lua).
 --
 -- The suite is split by area under tests/revoir/. Specs share one Neovim
 -- process and one throwaway repository, so they run in this order: later specs

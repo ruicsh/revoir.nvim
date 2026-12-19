@@ -1,4 +1,4 @@
--- Run with `make test-minigit`. Needs mini.nvim (module `mini.git`) on the
+-- Run with `just test-minigit`. Needs mini.nvim (module `mini.git`) on the
 -- runtimepath; skips when it is not installed.
 --
 -- This is the end-to-end check for the mini.git source: real `:Git` output

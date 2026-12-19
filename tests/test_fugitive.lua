@@ -1,4 +1,4 @@
--- Run with `make test-fugitive`. Needs vim-fugitive on the runtimepath; skips
+-- Run with `just test-fugitive`. Needs vim-fugitive on the runtimepath; skips
 -- when it is not installed.
 --
 -- This is the end-to-end check for the fugitive source: real status buffer,

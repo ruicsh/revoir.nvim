@@ -204,11 +204,11 @@ Run `:checkhealth revoir` after installing or upgrading. It reports Neovim and g
 ## Tests
 
 ```bash
-make test           # headless unit tests
-make test-fugitive  # end-to-end against a real fugitive status buffer
-make test-codediff  # end-to-end against a real codediff session
-make test-diffview  # end-to-end against a real diffview session
-make test-minigit   # end-to-end against real mini.git :Git buffers
+just test           # headless unit tests
+just test-fugitive  # end-to-end against a real fugitive status buffer
+just test-codediff  # end-to-end against a real codediff session
+just test-diffview  # end-to-end against a real diffview session
+just test-minigit   # end-to-end against real mini.git :Git buffers
 ```
 
 - `tests/revoir/`: store CRUD, branch paths, scope isolation, fugitive and mini.git positions, marks, popup, send payload, notes, health check. `tests/test_revoir.lua` runs the specs in order.

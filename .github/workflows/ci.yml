@@ -24,8 +24,10 @@ jobs:
         uses: leafo/gh-actions-luarocks@v4
       - name: Install luacheck
         run: luarocks install luacheck
+      - name: Install just
+        uses: taiki-e/install-action@just
       - name: Run luacheck
-        run: make lint
+        run: just lint
 
   types:
     name: Type-check with EmmyLua
@@ -40,8 +42,10 @@ jobs:
             "https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/$version/emmylua_check-linux-x64.tar.gz"
           tar -xzf "$RUNNER_TEMP/emmylua_check.tar.gz" -C "$RUNNER_TEMP/emmylua-check"
           echo "$RUNNER_TEMP/emmylua-check" >> "$GITHUB_PATH"
+      - name: Install just
+        uses: taiki-e/install-action@just
       - name: Run emmylua_check
-        run: make types
+        run: just types
 
   format:
     name: Check formatting
@@ -84,10 +88,13 @@ jobs:
         with:
           neovim: true
           version: ${{ matrix.neovim }}
+      - name: Install just
+        if: runner.os != 'Windows'
+        uses: taiki-e/install-action@just
       - name: Run tests
         if: runner.os != 'Windows'
-        run: make test
-      # No make on the Windows runner; replicate the Makefile test target.
+        run: just test
+      # The just test recipe needs bash and mktemp; replicate it in pwsh here.
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -141,5 +148,7 @@ jobs:
             -c "runtime plugin/codediff.lua" \
             -c "CodeDiff install" \
             -c "qa!"
+      - name: Install just
+        uses: taiki-e/install-action@just
       - name: Run fugitive, codediff, diffview, and mini.git tests
-        run: make test-fugitive test-codediff test-diffview test-minigit DEPS_DIR="$RUNNER_TEMP/deps"
+        run: DEPS_DIR="$RUNNER_TEMP/deps" just test-fugitive test-codediff test-diffview test-minigit
