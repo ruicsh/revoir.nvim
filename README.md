@@ -114,7 +114,7 @@ Revoir installs no keymaps; map `:Revoir` commands yourself. Suggested mappings 
 
 | Key              | Mode    | Command           | Action                                     |
 | ---------------- | ------- | ----------------- | ------------------------------------------ |
-| `<localleader>a` | `n, x`  | `:Revoir note`    | Comment the cursor line or selection       |
+| `<localleader>a` | `nx`    | `:Revoir note`    | Comment the cursor line or selection       |
 | `<localleader>A` | `n`     | `:Revoir file`    | Comment the whole file                     |
 | `<localleader>e` | `n`     | `:Revoir edit`    | Edit the comment at the cursor             |
 | `<localleader>d` | `n`     | `:Revoir delete`  | Delete the comment at the cursor           |
@@ -131,14 +131,14 @@ These are global: `]n`, `[n` claim the key in every buffer — use leader keys, 
 
 | Key         | Mode    | Action                                                                                          | `opts.keys`    |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------- | -------------- |
-| `<C-s>`     | `i, n`  | Submit the comment                                                                              | `submit`       |
+| `<C-s>`     | `ni`    | Submit the comment                                                                              | `submit`       |
 | `<CR>`      | `n`     | Submit the comment                                                                              | —              |
 | `<Esc>, q`  | `n`     | Cancel                                                                                          | `cancel`       |
-| `<C-p>`     | `i, n`  | Older past comment (per repository, newest first; survives sending)                             | `prev_history` |
-| `<C-n>`     | `i, n`  | Newer past comment, then the draft                                                              | `next_history` |
-| `<C-f>`     | `i, n`  | Insert `@path` (plus a trailing space) for a repository file                                    | `reference`    |
-| `<C-w>`     | `i, n`  | Focus the code preview to scroll; press again to return to the input                            | `preview`      |
-| `<C-a>`     | `i, n`  | Cycle kind: change (`●`) → question (`?`, asks for an opinion) → context (`i`, background only) | `toggle_kind`  |
+| `<C-p>`     | `ni`    | Older past comment (per repository, newest first; survives sending)                             | `prev_history` |
+| `<C-n>`     | `ni`    | Newer past comment, then the draft                                                              | `next_history` |
+| `<C-f>`     | `ni`    | Insert `@path` (plus a trailing space) for a repository file                                    | `reference`    |
+| `<C-w>`     | `ni`    | Focus the code preview to scroll; press again to return to the input                            | `preview`      |
+| `<C-a>`     | `ni`    | Cycle kind: change (`●`) → question (`?`, asks for an opinion) → context (`i`, background only) | `toggle_kind`  |
 
 The seven `opts.keys` entries take a new key, or `false` to disable. `submit` and `cancel` replace only `<C-s>` and `<Esc>`; `<CR>` and `q` stay fixed in normal mode, so disabling a primary key never removes the exit. Setting `submit` to `q` or `cancel` to `<CR>` warns and keeps the default. Inserted `@path` references are highlighted with `RevoirReference` (linked to `Identifier`). The code preview above the input highlights the commented rows (`RevoirRange`) while the code behind dims (`RevoirDim`). Editing a question or context reopens it in its own mode; on send they are tagged `[question]`, `[context]` — see [Send format](#send-format).
 
