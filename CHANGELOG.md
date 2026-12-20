@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.0.0](https://github.com/ruicsh/revoir.nvim/compare/v3.4.0...v4.0.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* require Neovim 0.12+
+
+### Features
+
+* **popup:** move keymap hints to bottom border ([b932e0b](https://github.com/ruicsh/revoir.nvim/commit/b932e0bf0390c9bb43ae6d178442843d47aed25d))
+* require Neovim 0.12+ ([31c6434](https://github.com/ruicsh/revoir.nvim/commit/31c643439b2b6938fd3e7293805c31b264ee0470))
+
 ## [3.4.0](https://github.com/ruicsh/revoir.nvim/compare/v3.3.0...v3.4.0) (2026-12-19)
 
 
