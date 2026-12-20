@@ -6,7 +6,7 @@
 ---its API". This check names the missing function instead.
 local M = {}
 
-local MIN_NVIM = "0.10"
+local MIN_NVIM = "0.12"
 
 ---codediff functions revoir calls unconditionally. A missing one breaks the
 ---codediff source outright.
@@ -24,19 +24,6 @@ local LIFECYCLE_OPTIONAL = {
   { any = { "get_explorer", "get_panel" }, feature = "jumping to a comment from the explorer" },
   { any = { "get_panel_view" }, feature = "keeping focus in a visible panel" },
 }
-
----Health API used to be `report_*`; keep working on both shapes.
----@return table
-local function reporter()
-  local h = vim.health or require("health")
-  return {
-    start = h.start or h.report_start,
-    ok = h.ok or h.report_ok,
-    warn = h.warn or h.report_warn,
-    error = h.error or h.report_error,
-    info = h.info or h.report_info,
-  }
-end
 
 ---@param out table
 local function nvim_check(out)
@@ -248,7 +235,7 @@ end
 ---Entry point for `:checkhealth revoir`.
 ---@param out? table health reporter; tests pass a stub
 function M.check(out)
-  out = out or reporter()
+  out = out or vim.health ---@type table
   nvim_check(out)
   git_check(out)
   codediff_check(out)

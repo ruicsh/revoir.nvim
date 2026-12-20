@@ -469,9 +469,9 @@ end
 ---`TabClosed` fires for every tab. Tear the session down only when its own
 ---tab is gone: closing an unrelated tab must not detach a live review.
 function M.on_tab_closed()
-  -- Inside the callback Neovim 0.10 still reports the closed tabpage as valid;
-  -- it is freed afterwards. The tabpage list is already correct on every
-  -- version, so use membership instead of nvim_tabpage_is_valid.
+  -- Inside the callback the closed tabpage may still report valid; it is
+  -- freed afterwards. The tabpage list is already correct, so use membership
+  -- instead of nvim_tabpage_is_valid.
   if current_tabpage and vim.tbl_contains(vim.api.nvim_list_tabpages(), current_tabpage) then
     return
   end

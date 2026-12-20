@@ -6,7 +6,7 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
 
 ## Requirements
 
-- Neovim >= 0.10
+- Neovim >= 0.12
 - git
 - Optional, for diff review surfaces: [codediff.nvim](https://github.com/esmuellert/codediff.nvim), [diffview.nvim](https://github.com/sindrets/diffview.nvim), [vim-fugitive](https://github.com/tpope/vim-fugitive), or [mini.nvim](https://github.com/nvim-mini/mini.nvim) (`mini.git`) — none needed for notes on any repository file
 - Optional, for sending: [sidekick.nvim](https://github.com/folke/sidekick.nvim) (only to send without a custom `send.sink`)

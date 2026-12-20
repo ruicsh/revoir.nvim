@@ -43,7 +43,7 @@ Features:
 ================================================================================
 2. REQUIREMENTS                                      *revoir-requirements*
 
-- Neovim >= 0.10
+- Neovim >= 0.12
 - git
 - Optional, for diff review surfaces: codediff.nvim, diffview.nvim,
   vim-fugitive, and/or mini.nvim (mini.git) — none needed for notes on any
@@ -420,7 +420,7 @@ about it.
 
 Run `:checkhealth revoir` after installing or upgrading. It reports:
 
-- the Neovim version (0.10 or newer)
+- the Neovim version (0.12 or newer)
 - whether `git` is on PATH
 - whether codediff.nvim, diffview.nvim, vim-fugitive, and mini.git are installed
 - where comments are sent: sidekick.nvim or your configured `send.sink`
