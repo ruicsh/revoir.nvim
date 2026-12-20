@@ -4,7 +4,8 @@
 # keymaps (`<localleader>` is `,`), their sidekick pane, and opencode as the
 # agent. It needs that config with revoir, codediff, sidekick and opencode
 # installed; it is not a portable sandbox. `demo/run.sh` puts this working tree
-# first on the runtimepath, so the recording shows the local code.
+# first on the runtimepath, so the recording shows the local code, and loads
+# `demo/keycast.lua`, which shows the keys being typed in a corner float.
 Output assets/demo.gif
 Set Shell bash
 Set FontFamily "JetBrainsMono Nerd Font"
@@ -14,7 +15,7 @@ Set Rows 40
 Set TypingSpeed 75ms
 Set CursorBlink false
 Set Framerate 25
-Set PlaybackSpeed 0.6
+Set PlaybackSpeed 1.6
 Set Theme "Catppuccin Mocha"
 
 Hide
@@ -91,6 +92,19 @@ Sleep 300ms
 Ctrl+S
 Sleep 1s
 
+# Ask a question on the backoff line. This config maps no key for it, so type
+# the command; :Revoir ask opens the popup in question mode.
+Type "6G"
+Sleep 400ms
+Type ":Revoir ask"
+Enter
+Wait+Screen /Question/
+Sleep 800ms
+Type "worth doubling the delay for only 3 attempts?"
+Sleep 400ms
+Ctrl+S
+Sleep 900ms
+
 # Browse the past comments in a fresh popup, then cancel: the history keys
 # walk back from the newest and forward again without adding a comment.
 Type ",A"
@@ -106,8 +120,39 @@ Sleep 300ms
 Escape
 Sleep 800ms
 
-# Send both, and the agent pane comes back with the payload in its prompt.
-# Match a phrase short enough not to wrap in the agent pane.
-Type ",s"
-Wait+Screen /Comments from a code review/
+# Comment on the whole file as context: <C-a> cycles the kind
+# change -> question -> context, so this one is background only.
+Type ",A"
+Wait+Screen /Comment/
+Sleep 700ms
+Ctrl+A
+Sleep 800ms
+Ctrl+A
+Wait+Screen /Context/
+Sleep 800ms
+Type "retries hold a pooled connection"
+Sleep 400ms
+Ctrl+S
+Sleep 900ms
+
+# List every comment so far and jump to the first one.
+Type ",l"
+Wait+Screen /Comments/
+Sleep 1400ms
+Enter
+Sleep 1200ms
+
+# Open the send preview, untick the staged range comment (it stays stored
+# for a later send), and send the rest from the preview. The agent pane
+# comes back with the payload in its prompt; match the expanded question
+# reference, which only the sent form has.
+Type ",S"
+Wait+Screen /payload/
+Sleep 1000ms
+Type "jjj"
+Sleep 400ms
+Space
+Sleep 1200ms
+Type "s"
+Wait+Screen /\[question\] @src/
 Sleep 3s

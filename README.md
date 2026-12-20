@@ -2,7 +2,7 @@
 
 Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/codediff.nvim), [diffview.nvim](https://github.com/sindrets/diffview.nvim), [fugitive](https://github.com/tpope/vim-fugitive), and [mini.git](https://github.com/nvim-mini/mini.nvim). Comment inline on a diff or note any repository file, then send all comments to [sidekick.nvim](https://github.com/folke/sidekick.nvim) — or your own sink — with one command.
 
-![Commenting on a codediff hunk and a line range, scrolling the code preview, inserting a file reference, browsing past comments in the popup, then sending both comments to the sidekick agent pane](assets/demo.gif)
+![Commenting in a codediff review (keys shown on screen): a working-tree line with a file reference inserted from the popup, a staged range, a question, and a whole-file context note, then the comment list and the send preview, which sends a chosen subset to the sidekick agent pane](assets/demo.gif)
 
 ## Requirements
 

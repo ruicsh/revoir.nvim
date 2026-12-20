@@ -7,6 +7,9 @@
 # lazy.nvim resets the runtimepath during startup, which drops the early
 # prepend. Prepend again on VimEnter, before lazy loads the plugin, so the
 # working tree wins in both cases.
+#
+# demo/keycast.lua shows the keys being pressed in a corner float, so the
+# recording's shortcuts are readable.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,4 +19,5 @@ cd "$here/work/acme-api"
 exec nvim \
   --cmd "set rtp^=$root" \
   --cmd "lua vim.api.nvim_create_autocmd('VimEnter', { callback = function() vim.opt.rtp:prepend('$root') end })" \
+  --cmd "luafile $here/keycast.lua" \
   src/api.ts
