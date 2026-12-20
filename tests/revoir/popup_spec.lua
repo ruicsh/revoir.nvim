@@ -143,8 +143,10 @@ return function(t)
   end, {})
   local no_exit_buf = vim.api.nvim_get_current_buf()
   local disabled_win = vim.api.nvim_get_current_win()
-  local disabled_title = vim.api.nvim_win_get_config(disabled_win).title[1][1]
-  assert(disabled_title:find("<CR> submit", 1, true), "the title falls back to the fixed <CR> submit hint")
+  local disabled_config = vim.api.nvim_win_get_config(disabled_win)
+  local disabled_footer = disabled_config.footer[1][1]
+  assert(disabled_footer:find("<CR> submit", 1, true), "the footer falls back to the fixed <CR> submit hint")
+  eq(disabled_config.title[1][1], " Comment ", "the title names only the comment type")
   eq(popup_has_map(no_exit_buf, "<C-s>"), false, "submit = false disables the submit key")
   eq(popup_has_map(no_exit_buf, "<Esc>", "n"), false, "cancel = false disables the cancel key")
   popup_keys("<CR>")

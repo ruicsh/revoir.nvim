@@ -159,10 +159,11 @@ function M.open(initial_text, callback, history, preview, kind)
 
   ---@return string
   local function popup_title()
-    return " " .. mode_titles[mode] .. " (" .. table.concat(hints, ", ") .. ") "
+    return " " .. mode_titles[mode] .. " "
   end
 
   local title = popup_title()
+  local footer = " " .. table.concat(hints, ", ") .. " "
 
   local preview_win ---@type number|nil
   local preview_buf ---@type number|nil
@@ -326,6 +327,8 @@ function M.open(initial_text, callback, history, preview, kind)
     border = "rounded",
     title = title,
     title_pos = "center",
+    footer = footer,
+    footer_pos = "center",
   }
   local win = vim.api.nvim_open_win(buf, true, win_config)
 
