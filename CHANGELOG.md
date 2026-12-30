@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.0](https://github.com/ruicsh/revoir.nvim/compare/v4.0.0...v4.1.0) (2026-12-30)
+
+
+### Features
+
+* **marks:** show kind icon in comment boxes ([51ac050](https://github.com/ruicsh/revoir.nvim/commit/51ac050196618a0dd897374d4c7ef8ce934bbc0c))
+
 ## [4.0.0](https://github.com/ruicsh/revoir.nvim/compare/v3.4.0...v4.0.0) (2026-12-20)
 
 
