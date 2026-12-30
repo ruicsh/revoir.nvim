@@ -119,30 +119,57 @@ return function(t)
   -- A question signs with ? in RevoirQuestion, apart from a change's ●.
   local question_comment = store.add("src/a.lua", 20, "which way?", "new", nil, nil, "question")
   marks.render_for_buffer(marks_buf, "new", "src/a.lua")
-  local question_sign, question_sign_hl
+  local question_sign, question_sign_hl, question_icon, question_icon_hl
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(marks_buf, ns, 0, -1, { details = true })) do
-    if mark[2] == 19 and mark[4].sign_text then
+    if mark[2] == 19 and mark[4].virt_lines and mark[4].virt_lines[2][3][1]:find("which way?", 1, true) then
       question_sign = mark[4].sign_text:gsub("%s+$", "")
       question_sign_hl = mark[4].sign_hl_group
+      local icon = mark[4].virt_lines[2][2]
+      question_icon = icon[1]:gsub("%s+$", "")
+      question_icon_hl = icon[2]
     end
   end
   eq(question_sign, "?", "a question signs with ?")
   eq(question_sign_hl, "RevoirQuestion", "a question sign uses RevoirQuestion")
+  eq(question_icon, "?", "a question box opens with ?")
+  eq(question_icon_hl, "RevoirQuestion", "a question box icon uses RevoirQuestion")
   store.delete(question_comment.id)
 
   -- Context signs with i in RevoirContext, apart from a change's ● and a question's ?.
   local context_comment = store.add("src/a.lua", 20, "already in production", "new", nil, nil, "context")
   marks.render_for_buffer(marks_buf, "new", "src/a.lua")
-  local context_sign, context_sign_hl
+  local context_sign, context_sign_hl, context_icon, context_icon_hl
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(marks_buf, ns, 0, -1, { details = true })) do
-    if mark[2] == 19 and mark[4].sign_text then
+    if mark[2] == 19 and mark[4].virt_lines and mark[4].virt_lines[2][3][1]:find("already in production", 1, true) then
       context_sign = mark[4].sign_text:gsub("%s+$", "")
       context_sign_hl = mark[4].sign_hl_group
+      local icon = mark[4].virt_lines[2][2]
+      context_icon = icon[1]:gsub("%s+$", "")
+      context_icon_hl = icon[2]
     end
   end
   eq(context_sign, "i", "a context signs with i")
   eq(context_sign_hl, "RevoirContext", "a context sign uses RevoirContext")
+  eq(context_icon, "i", "a context box opens with i")
+  eq(context_icon_hl, "RevoirContext", "a context box icon uses RevoirContext")
   store.delete(context_comment.id)
+
+  -- A change (no kind) opens its box with ● in RevoirComment, like its sign.
+  local change_comment = store.add("src/a.lua", 20, "do this\nand that", "new")
+  marks.render_for_buffer(marks_buf, "new", "src/a.lua")
+  local change_icon, change_icon_hl, change_lead
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(marks_buf, ns, 0, -1, { details = true })) do
+    if mark[2] == 19 and mark[4].virt_lines and mark[4].virt_lines[2][3][1]:find("do this", 1, true) then
+      local icon = mark[4].virt_lines[2][2]
+      change_icon = icon[1]:gsub("%s+$", "")
+      change_icon_hl = icon[2]
+      change_lead = mark[4].virt_lines[3][2][1]
+    end
+  end
+  eq(change_icon, "●", "a change box opens with ●")
+  eq(change_icon_hl, "RevoirComment", "a change box icon uses RevoirComment")
+  eq(change_lead, "  ", "continuation lines indent by the icon width")
+  store.delete(change_comment.id)
 
   -- Long comments wrap to the pane instead of running off it, and a token
   -- wider than the box is split rather than overflowing.
@@ -157,7 +184,11 @@ return function(t)
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(wrap_buf, ns, 0, -1, { details = true })) do
     if mark[2] == 0 and mark[4].virt_lines then
       for _, line in ipairs(mark[4].virt_lines) do
-        table.insert(box_lines, line[1][1])
+        local text = ""
+        for _, chunk in ipairs(line) do
+          text = text .. chunk[1]
+        end
+        table.insert(box_lines, text)
       end
     end
   end
@@ -169,6 +200,8 @@ return function(t)
   for i = 2, #box_lines - 1 do
     table.insert(content, (box_lines[i]:gsub("^│ ", ""):gsub(" +│$", ""):gsub("%s+$", "")))
   end
+  -- The first content line opens with the kind icon; drop it before comparing.
+  content[1] = content[1]:gsub("^%S+%s+", "")
   local function squash(text)
     return (text:gsub("%s+", ""))
   end
@@ -194,7 +227,11 @@ return function(t)
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(width_buf, ns, 0, -1, { details = true })) do
     if mark[2] == 0 and mark[4].virt_lines then
       for _, line in ipairs(mark[4].virt_lines) do
-        widest = math.max(widest, vim.fn.strdisplaywidth(line[1][1]))
+        local text = ""
+        for _, chunk in ipairs(line) do
+          text = text .. chunk[1]
+        end
+        widest = math.max(widest, vim.fn.strdisplaywidth(text))
       end
     end
   end

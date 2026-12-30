@@ -272,9 +272,10 @@ newest first, and survive sending. Inserted `@path` references are
 highlighted with `RevoirReference` (linked to `Identifier`). The code
 preview above the input highlights the commented rows (`RevoirRange`)
 while the code behind dims (`RevoirDim`); in the preview, normal-mode
-scrolling reads any part of the file. Editing a question or a context
-reopens it in its own mode; they are tagged `[question]`/`[context]`
-on send, see |revoir-send|.
+scrolling reads any part of the file. Each comment box opens with its
+kind icon (● change, ? question, i context), matching the sign on
+its line. Editing a question or a context reopens it in its own mode;
+they are tagged `[question]`/`[context]` on send, see |revoir-send|.
 
 Send preview (`:Revoir preview`): >text
   <Space>/x  n    Tick or untick the comment on the cursor line

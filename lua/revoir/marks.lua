@@ -122,22 +122,34 @@ local function text_width(bufnr)
   return math.max(20, width or (vim.o.columns - 16))
 end
 
----@param text string
+---@param comment RevoirComment
 ---@param content_width number content width in display cells
 ---@return table[] virt_lines
-local function build_box(text, content_width)
-  local lines = wrap(text, content_width)
-  local width = 0
+local function build_box(comment, content_width)
+  -- The first line opens with the kind icon (`●`/`?`/`i`), coloured like the
+  -- gutter sign; continuations indent by the same width so the text aligns.
+  local icon = store.sign(comment) .. " "
+  local icon_width = vim.fn.strdisplaywidth(icon)
+  local lines = wrap(comment.text, math.max(1, content_width - icon_width))
+  local width = icon_width
   for _, line in ipairs(lines) do
-    width = math.max(width, vim.fn.strdisplaywidth(line))
+    width = math.max(width, icon_width + vim.fn.strdisplaywidth(line))
   end
   width = math.max(width, 20)
 
   local virt_lines = {}
   table.insert(virt_lines, { { "╭" .. string.rep("─", width + 2) .. "╮", "RevoirComment" } })
-  for _, line in ipairs(lines) do
-    local padding = width - vim.fn.strdisplaywidth(line)
-    table.insert(virt_lines, { { "│ " .. line .. string.rep(" ", math.floor(padding)) .. " │", "RevoirComment" } })
+  for i, line in ipairs(lines) do
+    local padding = width - icon_width - vim.fn.strdisplaywidth(line)
+    local lead, lead_hl = string.rep(" ", icon_width), "RevoirComment"
+    if i == 1 then
+      lead, lead_hl = icon, store.sign_hl(comment)
+    end
+    table.insert(virt_lines, {
+      { "│ ", "RevoirComment" },
+      { lead, lead_hl },
+      { line .. string.rep(" ", math.floor(padding)) .. " │", "RevoirComment" },
+    })
   end
   table.insert(virt_lines, { { "╰" .. string.rep("─", width + 2) .. "╯", "RevoirComment" } })
   return virt_lines
@@ -157,7 +169,7 @@ function M.render_for_buffer(bufnr, side, file, scope)
   local width = text_width(bufnr)
   local line_count = vim.api.nvim_buf_line_count(bufnr)
   for _, comment in ipairs(store.get_for_file(file, side, scope)) do
-    local virt_lines = build_box(comment.text, width)
+    local virt_lines = build_box(comment, width)
 
     if comment.line == 0 then
       pcall(vim.api.nvim_buf_set_extmark, bufnr, ns_id, 0, 0, {
@@ -193,8 +205,8 @@ function M.render_for_buffer(bufnr, side, file, scope)
             hl_eol = true,
           })
         end
-        -- Sign on the first line, comment box under the last one. The sign
-        -- names the kind, so asking, informing, and directing read apart.
+        -- Sign on the first line, comment box under the last one. Both name
+        -- the kind, so asking, informing, and directing read apart.
         local sign = {
           sign_text = store.sign(comment),
           sign_hl_group = store.sign_hl(comment),
@@ -257,7 +269,7 @@ function M.render_fugitive(bufnr, lines, runs, hidden, hidden_kinds)
   local signed = {}
   local width = text_width(bufnr)
   for _, run in ipairs(runs) do
-    local virt_lines = build_box(run.comment.text, width)
+    local virt_lines = build_box(run.comment, width)
     -- A file comment and collapsed line comments both land on the entry row, so
     -- carry the hidden count below the box instead of losing it to the visible
     -- sign (two signs cannot share a row).
